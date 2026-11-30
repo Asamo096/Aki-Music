@@ -177,6 +177,17 @@ const parseLocalFile = async inputPath => {
   };
 };
 
+export const isAudioPath = candidate => {
+  if (typeof candidate !== 'string' || !candidate) return false;
+  const ext = path.extname(candidate).slice(1).toLowerCase();
+  if (!AUDIO_EXTENSIONS.includes(ext)) return false;
+  try {
+    return fs.existsSync(candidate);
+  } catch (error) {
+    return false;
+  }
+};
+
 const parsePaths = async paths => {
   const unique = [
     ...new Set((paths || []).filter(item => typeof item === 'string')),

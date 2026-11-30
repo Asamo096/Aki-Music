@@ -75,6 +75,7 @@ const INVOKE_CHANNELS = [
   'local:open-files',
   'local:parse-paths',
   'local:get-lyrics',
+  'local:claim-pending',
 ];
 
 /** 主进程 → 渲染进程，事件订阅 */
@@ -106,6 +107,8 @@ const RECEIVE_CHANNELS = [
   'remote-command',
   // 主窗口接收桌面歌词外观设置（面板在远程窗口里）
   'desktop-lyrics:settings',
+  // 主窗口接收文件关联启动/二次实例的本地文件
+  'local:open-paths',
 ];
 
 const warn = (kind, channel) => {

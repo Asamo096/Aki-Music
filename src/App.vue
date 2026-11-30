@@ -100,6 +100,8 @@ export default {
       // 桌面歌词 / 远程控制的数据源：主窗口往外推播放态（500ms）
       startLyricsStateBroadcast(() => buildLyricsState(this.player));
 
+      // 本地文件：claim 启动参数队列 + 监听后续二次实例/文件关联
+      this.setupLocalFileOpen();
       // 远程控制窗口的播放命令：音频始终在主窗口执行（M3-B）
       if (electronIpcRenderer) {
         // preload 的 on() 回调签名是 (占位 event, ...args)，第一个参数拿不到数据
@@ -145,6 +147,31 @@ export default {
     },
     handleScroll() {
       this.$refs.scrollbar.handleScroll();
+    },
+    setupLocalFileOpen() {
+      if (!electronIpcRenderer) return;
+      electronIpcRenderer.on('local:open-paths', (_event, paths) => {
+        this.playLocalPaths(paths);
+      });
+      electronIpcRenderer
+        .invoke('local:claim-pending')
+        .then(paths => {
+          if (paths?.length) this.playLocalPaths(paths);
+        })
+        .catch(() => {});
+    },
+    async playLocalPaths(paths) {
+      if (!electronIpcRenderer || !paths?.length) return;
+      try {
+        const tracks = await electronIpcRenderer.invoke(
+          'local:parse-paths',
+          paths
+        );
+        if (!tracks?.length) return;
+        await this.player.playLocalTracks(tracks);
+      } catch (error) {
+        this.$store.dispatch('showToast', '打开本地文件失败');
+      }
     },
     async handleFileDrop(event) {
       if (!electronIpcRenderer) return;

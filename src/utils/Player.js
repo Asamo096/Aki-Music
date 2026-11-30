@@ -1017,8 +1017,10 @@ export default class {
       this._howler?.pause();
       this._setPlaying(false);
       setTitle(null);
-      this._pauseDiscordPresence(this._currentTrack);
-      listenTogetherService.onPause();
+      if (this._currentTrack?.source !== 'local') {
+        this._pauseDiscordPresence(this._currentTrack);
+        listenTogetherService.onPause();
+      }
     });
   }
   play() {

@@ -15,6 +15,14 @@ copyright: Copyright © Asamo096
 artifactName: aki-music-${os}-${version}-${arch}.${ext}
 asar: true
 
+# 音频文件关联（M6-C）。Windows 需要 nsis.perMachine: true 才会写入注册表；
+# 安装版注册“打开方式”，默认应用仍由用户在 Windows 设置中确认。
+fileAssociations:
+  - ext: [mp3, flac, m4a, wav, ogg, opus, aac]
+    name: Aki Music Audio
+    description: Aki Music 音频文件
+    role: Viewer
+
 # 发布源：本项目的 GitHub Releases。electron-builder 会把这份配置写入
 # resources/app-update.yml，electron-updater 启动时据此检查更新。
 # 正式发布时用 GH_TOKEN=... pnpm electron:build --publish always。

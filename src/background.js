@@ -21,7 +21,7 @@ import {
 import { startNeteaseMusicApi } from './electron/services';
 import { initIpcMain } from './electron/ipcMain.js';
 import { initTrackCache } from './electron/trackCache';
-import { initLocalMusic } from './electron/localMusic';
+import { initLocalMusic, isAudioPath } from './electron/localMusic';
 import { createMenu } from './electron/menu';
 import { createTray } from '@/electron/tray';
 import { createTouchBar } from './electron/touchBar';
@@ -119,6 +119,9 @@ class Background {
     this.neteaseMusicAPI = null;
     this.expressApp = null;
     this.willQuitApp = !isMac;
+    /** 文件关联启动/二次实例传入的待打开音频 */
+    this.pendingLocalPaths = [];
+    this.localRendererReady = false;
 
     this.init();
   }
@@ -136,6 +139,14 @@ class Background {
     initTrackCache(this.store);
     // 本地音乐（M6-A）：打开文件、元数据、aki-local 协议
     initLocalMusic();
+
+    // 渲染进程挂载后主动领取启动参数里的文件，避免早于监听器丢失
+    ipcMain.handle('local:claim-pending', () => {
+      this.localRendererReady = true;
+      const paths = this.pendingLocalPaths;
+      this.pendingLocalPaths = [];
+      return paths;
+    });
 
     // create Express app
     this.createExpressApp();
@@ -519,6 +530,28 @@ class Background {
     });
   }
 
+  audioPathsFromArgv(argv = [], workingDirectory = process.cwd()) {
+    return [...new Set(argv)]
+      .filter(arg => typeof arg === 'string' && !arg.startsWith('-'))
+      .map(arg => path.resolve(workingDirectory, arg))
+      .filter(isAudioPath);
+  }
+  openLocalPaths(paths) {
+    const valid = [...new Set(paths || [])].filter(isAudioPath);
+    if (!valid.length) return;
+    if (this.window && this.localRendererReady) {
+      this.window.show();
+      if (this.window.isMinimized()) this.window.restore();
+      this.window.focus();
+      this.window.webContents.send('local:open-paths', valid);
+      return;
+    }
+    for (const filePath of valid) {
+      if (!this.pendingLocalPaths.includes(filePath)) {
+        this.pendingLocalPaths.push(filePath);
+      }
+    }
+  }
   handleWindowEvents() {
     this.window.once('ready-to-show', () => {
       log('window ready-to-show event');
@@ -598,6 +631,14 @@ class Background {
   }
 
   handleAppEvents() {
+    // macOS：打开文件事件可能早于 ready，先进入待打开队列
+    if (isMac) {
+      app.on('open-file', (event, filePath) => {
+        event.preventDefault();
+        this.openLocalPaths([filePath]);
+      });
+    }
+
     app.on('ready', async () => {
       // This method will be called when Electron has finished
       // initialization and is ready to create browser windows.
@@ -615,6 +656,11 @@ class Background {
         this.window.show();
       });
       this.handleWindowEvents();
+
+      // 首次启动时带有文件参数（Windows 文件关联 / 命令行）
+      this.openLocalPaths(
+        this.audioPathsFromArgv(process.argv.slice(1), process.cwd())
+      );
 
       // create tray
       if (isCreateTray) {
@@ -714,7 +760,12 @@ class Background {
     });
 
     if (!isMac) {
-      app.on('second-instance', () => {
+      app.on('second-instance', (_event, argv, workingDirectory) => {
+        const paths = this.audioPathsFromArgv(
+          argv,
+          workingDirectory || process.cwd()
+        );
+        this.openLocalPaths(paths);
         if (this.window) {
           this.window.show();
           if (this.window.isMinimized()) {
