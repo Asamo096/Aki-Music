@@ -63,6 +63,14 @@ const INVOKE_CHANNELS = [
   'remote:toggle',
   'remote:click-through',
   'remote:maximize',
+  // 歌曲缓存目录（M5）
+  'cache:get-dir',
+  'cache:choose-dir',
+  'cache:open-dir',
+  'cache:read',
+  'cache:write',
+  'cache:delete',
+  'cache:clear',
 ];
 
 /** 主进程 → 渲染进程，事件订阅 */

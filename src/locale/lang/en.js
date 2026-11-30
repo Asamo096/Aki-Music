@@ -156,6 +156,12 @@ export default {
       text: 'Songs Cache limit',
       none: 'None',
     },
+    trackCacheDir: {
+      text: 'Song Cache Folder',
+      desc: 'Location for newly cached audio files; existing cache is not migrated automatically',
+      choose: 'Choose Folder',
+      open: 'Open Folder',
+    },
     lyricFontSize: {
       text: 'Lyric Font Size',
       small: 'Small',

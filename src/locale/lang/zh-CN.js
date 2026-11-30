@@ -153,6 +153,12 @@ export default {
       text: '歌曲缓存上限',
       none: '无限制',
     },
+    trackCacheDir: {
+      text: '歌曲缓存目录',
+      desc: '新下载歌曲的音频文件位置；已有缓存不会自动迁移',
+      choose: '选择目录',
+      open: '打开目录',
+    },
     lyricFontSize: {
       text: '歌词字体大小',
       small: '小',

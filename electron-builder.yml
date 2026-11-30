@@ -151,7 +151,10 @@ nsis:
   # portable 与 nsis 的扩展名都是 .exe，若共用顶层 artifactName 会互相覆盖，
   # 因此这里按 target 分别命名
   artifactName: aki-music-${version}-setup.${ext}
-  oneClick: true
+  # 向导式安装：允许用户选择安装目录，并额外提供歌曲缓存目录页
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  include: build/installer.nsh
   perMachine: true
   # 音乐应用的设置/缓存/一起听登录态都在用户数据目录；卸载不主动清空，
   # 避免升级或误卸载导致用户数据丢失（用户可手动清理缓存）。

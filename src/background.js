@@ -20,6 +20,7 @@ import {
 } from '@/utils/platform';
 import { startNeteaseMusicApi } from './electron/services';
 import { initIpcMain } from './electron/ipcMain.js';
+import { initTrackCache } from './electron/trackCache';
 import { createMenu } from './electron/menu';
 import { createTray } from '@/electron/tray';
 import { createTouchBar } from './electron/touchBar';
@@ -129,6 +130,9 @@ class Background {
 
     // start netease music api
     this.neteaseMusicAPI = startNeteaseMusicApi();
+
+    // 歌曲缓存目录：安装程序可写 cache-dir.txt，应用内也可修改
+    initTrackCache(this.store);
 
     // create Express app
     this.createExpressApp();

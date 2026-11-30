@@ -1,5 +1,6 @@
 import axios from 'axios';
 import Dexie from 'dexie';
+import { ipcRenderer } from '@/utils/electronBridge';
 // import pkg from "../../package.json";
 
 // IndexedDB 库名。上游名为 'yesplaymusic'；本项目没有存量用户，
@@ -104,7 +105,7 @@ async function repairTrackSourceMeta() {
     await db.trackSources.each(async track => {
       pending.push({
         id: track.id,
-        bytes: track?.source?.byteLength || 0,
+        bytes: track?.bytes || track?.source?.byteLength || 0,
       });
       if (pending.length >= 200) {
         const batch = pending;
@@ -168,7 +169,10 @@ async function deleteExcessCache() {
     const delCache = await db.trackSources.orderBy('createTime').first();
     await db.trackSources.delete(delCache.id);
     await db.trackSourceMeta.delete(delCache.id);
-    tracksCacheBytes -= delCache.source.byteLength;
+    if (delCache.file && ipcRenderer) {
+      ipcRenderer.invoke('cache:delete', delCache.id).catch(() => {});
+    }
+    tracksCacheBytes -= delCache.bytes || delCache.source?.byteLength || 0;
     console.debug(
       `[debug][db.js] deleteExcessCacheSucces, track: ${delCache.name}, size: ${delCache.source.byteLength}, cacheSize:${tracksCacheBytes}`
     );
@@ -234,40 +238,77 @@ export function cacheTrackSource(
       signal: options.signal,
     })
     .then(response => {
-      const record = {
-        id: trackInfo.id,
-        source: response.data,
-        bitRate,
-        from,
-        name,
-        artist,
-        createTime: new Date().getTime(),
-      };
-      const bytes = response.data.byteLength;
+      const buffer = response.data;
+      const bytes = buffer.byteLength;
       // 先读旧记录，重复缓存同一首时按差值累计，避免缓存统计虚高
-      return db.trackSources.get(trackInfo.id).then(previous => {
-        return db.trackSources
-          .put(record)
-          .then(() => db.trackSourceMeta.put({ id: trackInfo.id, bytes }))
-          .then(() => {
-            tracksCacheBytes += bytes - (previous?.source?.byteLength || 0);
-            console.debug(
-              `[debug][db.js] cached track 👉 ${name} by ${artist}`
-            );
-            deleteExcessCache();
-            return {
-              trackID: trackInfo.id,
-              source: response.data,
-              bitRate,
-            };
-          });
+      return db.trackSources.get(trackInfo.id).then(async previous => {
+        let useFile = false;
+        if (ipcRenderer) {
+          try {
+            await ipcRenderer.invoke('cache:write', {
+              id: trackInfo.id,
+              // 通过白名单 IPC 传给主进程写盘；不把大 Blob 留在 IndexedDB
+              data: new Uint8Array(buffer),
+            });
+            useFile = true;
+          } catch (error) {
+            console.debug('[debug][db.js] write cache file failed', error);
+          }
+        }
+        const record = {
+          id: trackInfo.id,
+          bitRate,
+          from,
+          name,
+          artist,
+          bytes,
+          createTime: new Date().getTime(),
+          ...(useFile ? { file: true } : { source: buffer }),
+        };
+        await db.trackSources.put(record);
+        await db.trackSourceMeta.put({ id: trackInfo.id, bytes });
+        tracksCacheBytes +=
+          bytes - (previous?.bytes || previous?.source?.byteLength || 0);
+        console.debug(`[debug][db.js] cached track 👉 ${name} by ${artist}`);
+        deleteExcessCache();
+        return {
+          trackID: trackInfo.id,
+          ...(useFile ? {} : { source: buffer }),
+          bitRate,
+        };
       });
     });
 }
 
+const removeBrokenCache = async (id, bytes = 0) => {
+  await db.trackSources.delete(Number(id));
+  await db.trackSourceMeta.delete(Number(id));
+  tracksCacheBytes = Math.max(0, tracksCacheBytes - Number(bytes || 0));
+};
+
 export function getTrackSource(id) {
-  return db.trackSources.get(Number(id)).then(track => {
+  return db.trackSources.get(Number(id)).then(async track => {
     if (!track) return null;
+    if (track.file) {
+      if (!ipcRenderer) return null;
+      try {
+        const data = await ipcRenderer.invoke('cache:read', Number(id));
+        if (!data) {
+          await removeBrokenCache(id, track.bytes);
+          return null;
+        }
+        const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+        // 保留一份 ArrayBuffer 给 Player 建 Blob URL；播放后由 Blob URL 释放
+        const source = bytes.buffer.slice(
+          bytes.byteOffset,
+          bytes.byteOffset + bytes.byteLength
+        );
+        return { ...track, source };
+      } catch (error) {
+        console.debug('[debug][db.js] read cache file failed', error);
+        return null;
+      }
+    }
     console.debug(
       `[debug][db.js] get track from cache 👉 ${track.name} by ${track.artist}`
     );
@@ -385,7 +426,11 @@ export async function countDBSize() {
 }
 
 export function clearDB() {
-  return Promise.all(db.tables.map(table => table.clear())).then(() => {
+  const tasks = db.tables.map(table => table.clear());
+  if (ipcRenderer) {
+    tasks.push(ipcRenderer.invoke('cache:clear').catch(() => {}));
+  }
+  return Promise.all(tasks).then(() => {
     tracksCacheBytes = 0;
   });
 }

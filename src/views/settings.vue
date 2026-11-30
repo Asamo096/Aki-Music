@@ -193,6 +193,22 @@
           </select>
         </div>
       </div>
+      <div v-if="isElectron" class="item cache-dir-item">
+        <div class="left">
+          <div class="title">{{ $t('settings.trackCacheDir.text') }}</div>
+          <div class="description cache-dir-path">
+            {{ trackCacheDir || $t('settings.trackCacheDir.desc') }}
+          </div>
+        </div>
+        <div class="right cache-dir-actions">
+          <button @click="chooseCacheDir">
+            {{ $t('settings.trackCacheDir.choose') }}
+          </button>
+          <button @click="openCacheDir">
+            {{ $t('settings.trackCacheDir.open') }}
+          </button>
+        </div>
+      </div>
       <div v-if="isElectron" class="item">
         <div class="left">
           <div class="title">
@@ -978,6 +994,7 @@ export default {
         size: '0KB',
         length: 0,
       },
+      trackCacheDir: '',
       allOutputDevices: [
         {
           deviceId: 'default',
@@ -1575,10 +1592,12 @@ export default {
   },
   created() {
     this.countDBSize('tracks');
+    this.refreshCacheDir();
     if (process.env.IS_ELECTRON) this.getAllOutputDevices();
   },
   activated() {
     this.countDBSize('tracks');
+    this.refreshCacheDir();
     if (process.env.IS_ELECTRON) this.getAllOutputDevices();
   },
   methods: {
@@ -1639,6 +1658,34 @@ export default {
       clearDB().then(() => {
         this.countDBSize();
       });
+    },
+    async refreshCacheDir() {
+      if (!ipcRenderer) return;
+      try {
+        this.trackCacheDir = await ipcRenderer.invoke('cache:get-dir');
+      } catch (error) {
+        console.debug('[settings] read cache dir failed', error);
+      }
+    },
+    async chooseCacheDir() {
+      if (!ipcRenderer) return;
+      try {
+        const result = await ipcRenderer.invoke('cache:choose-dir');
+        if (result?.dir) this.trackCacheDir = result.dir;
+        if (result?.ok) this.showToast('歌曲缓存目录已更新');
+        else if (result?.error) this.showToast(result.error);
+      } catch (error) {
+        this.showToast('无法修改歌曲缓存目录');
+      }
+    },
+    async openCacheDir() {
+      if (!ipcRenderer) return;
+      try {
+        const result = await ipcRenderer.invoke('cache:open-dir');
+        if (!result?.ok) this.showToast(result?.error || '无法打开目录');
+      } catch (error) {
+        this.showToast('无法打开目录');
+      }
     },
     lastfmConnect() {
       lastfmAuth();
@@ -1985,6 +2032,21 @@ input[type='number'] {
   &:focus {
     outline: none;
   }
+}
+
+.cache-dir-path {
+  max-width: 520px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.cache-dir-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .footer {

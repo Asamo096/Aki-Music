@@ -149,6 +149,12 @@ export default {
       text: '歌曲快取上限',
       none: '無限制',
     },
+    trackCacheDir: {
+      text: '歌曲快取目錄',
+      desc: '新下載歌曲的音訊檔案位置；既有快取不會自動遷移',
+      choose: '選擇目錄',
+      open: '開啟目錄',
+    },
     lyricFontSize: {
       text: '歌詞字體大小',
       small: '小',

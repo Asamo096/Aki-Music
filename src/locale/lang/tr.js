@@ -150,6 +150,12 @@ export default {
       text: 'Şarkılar Önbellek sınırı',
       none: 'Yok',
     },
+    trackCacheDir: {
+      text: 'Şarkı Önbellek Klasörü',
+      desc: 'Yeni önbelleğe alınan ses dosyalarının konumu; mevcut önbellek otomatik taşınmaz',
+      choose: 'Klasör Seç',
+      open: 'Klasörü Aç',
+    },
     lyricFontSize: {
       text: 'Şarkı Sözleri Yazı Boyutu',
       small: 'Küçük',
