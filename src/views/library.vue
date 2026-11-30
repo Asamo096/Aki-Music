@@ -144,6 +144,7 @@
           :column-number="1"
           type="local"
           dbclick-track-func="playLocalTracks"
+          @play-local-track="playLocalTrack"
         />
         <div v-else class="local-music-empty">
           {{ $t('library.localEmpty') }}
@@ -256,7 +257,11 @@ import CoverRow from '@/components/CoverRow.vue';
 import SvgIcon from '@/components/SvgIcon.vue';
 import MvRow from '@/components/MvRow.vue';
 import { ipcRenderer as electronIpcRenderer } from '@/utils/electronBridge';
-import { readLocalLibrary, rememberLocalTracks } from '@/utils/localLibrary';
+import {
+  readLocalLibrary,
+  rememberLocalTracks,
+  removeLocalTrack,
+} from '@/utils/localLibrary';
 
 /**
  * Pick the lyric part from a string formed in `[timecode] lyric`.
@@ -440,10 +445,13 @@ export default {
           'local:parse-paths',
           stored.map(track => track.localPath)
         );
-        if (fresh?.length) {
-          this.localTracks = fresh;
-          rememberLocalTracks(fresh);
-        }
+        const byPath = new Map(
+          (fresh || []).map(track => [track.localPath, track])
+        );
+        // 保留缺失文件条目：用户双击时再明确提示并移除
+        this.localTracks = stored.map(
+          track => byPath.get(track.localPath) || track
+        );
       } catch (error) {
         // 文件已移动/删除时保留旧列表，不阻断页面
       }
@@ -458,6 +466,44 @@ export default {
         await this.$store.state.player.playLocalTracks(tracks);
       } catch (error) {
         this.showToast('打开本地文件失败');
+      }
+    },
+    async playLocalTrack({ tracks, index }) {
+      const target = tracks?.[index];
+      if (!target) return;
+      if (!electronIpcRenderer) {
+        await this.$store.state.player.playLocalTracks(tracks, index);
+        return;
+      }
+      try {
+        const paths = tracks.map(track => track.localPath);
+        const fresh = await electronIpcRenderer.invoke(
+          'local:parse-paths',
+          paths
+        );
+        const freshPaths = new Set((fresh || []).map(track => track.localPath));
+        if (!freshPaths.has(target.localPath)) {
+          this.localTracks = removeLocalTrack(target.localPath);
+          this.showToast('本地文件不存在，已从本地音乐中移除');
+          return;
+        }
+        // 顺手清理同一列表里其它已缺失文件
+        for (const track of this.localTracks) {
+          if (!freshPaths.has(track.localPath)) {
+            removeLocalTrack(track.localPath);
+          }
+        }
+        this.localTracks = fresh;
+        rememberLocalTracks(fresh);
+        const nextIndex = fresh.findIndex(
+          track => track.localPath === target.localPath
+        );
+        await this.$store.state.player.playLocalTracks(
+          fresh,
+          nextIndex < 0 ? 0 : nextIndex
+        );
+      } catch (error) {
+        this.showToast('无法读取本地文件');
       }
     },
     selectUploadFiles() {

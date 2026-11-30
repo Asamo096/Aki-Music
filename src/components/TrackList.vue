@@ -214,7 +214,11 @@ export default {
         this.player.replacePlaylist(trackIDs, '/daily/songs', 'url', trackID);
       } else if (this.dbclickTrackFunc === 'playLocalTracks') {
         const index = this.tracks.findIndex(track => track.id === trackID);
-        this.player.playLocalTracks(this.tracks, index < 0 ? 0 : index);
+        // 交给 Library 校验文件是否还存在；缺失时从本地列表移除
+        this.$emit('play-local-track', {
+          tracks: this.tracks,
+          index: index < 0 ? 0 : index,
+        });
       } else if (this.dbclickTrackFunc === 'playCloudDisk') {
         let trackIDs = this.tracks.map(t => t.id || t.songId);
         this.player.replacePlaylist(trackIDs, this.id, 'cloudDisk', trackID);
