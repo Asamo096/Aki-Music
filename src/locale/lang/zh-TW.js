@@ -19,6 +19,9 @@ export default {
     charts: '排行榜',
   },
   library: {
+    localMusic: '本機音樂',
+    openLocalFiles: '開啟本機檔案',
+    localEmpty: '還沒有本機音樂。開啟音訊檔案後會出現在這裡。',
     sLibrary: '的音樂庫',
     likedSongs: '我喜歡的音樂',
     sLikedSongs: '喜歡的音樂',

@@ -22,6 +22,9 @@ export default {
     charts: 'Charts',
   },
   library: {
+    localMusic: 'Local Music',
+    openLocalFiles: 'Open Local Files',
+    localEmpty: 'No local music yet. Opened audio files will appear here.',
     sLibrary: "'s Library",
     likedSongs: 'Liked Songs',
     sLikedSongs: "'s Liked Songs",

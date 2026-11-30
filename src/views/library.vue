@@ -63,6 +63,13 @@
           </div>
           <div
             class="tab"
+            :class="{ active: currentTab === 'local' }"
+            @click="updateCurrentTab('local')"
+          >
+            {{ $t('library.localMusic') }}
+          </div>
+          <div
+            class="tab"
             :class="{ active: currentTab === 'albums' }"
             @click="updateCurrentTab('albums')"
           >
@@ -119,6 +126,27 @@
             sub-text="creator"
             :show-play-button="true"
           />
+        </div>
+      </div>
+
+      <div v-show="currentTab === 'local'" class="local-music-panel">
+        <div class="local-music-actions">
+          <button class="tab-button" @click="openLocalFiles">
+            <svg-icon icon-class="plus" />{{ $t('library.openLocalFiles') }}
+          </button>
+          <span class="local-music-count">
+            {{ localTracks.length }} {{ $t('common.songs') }}
+          </span>
+        </div>
+        <TrackList
+          v-if="localTracks.length"
+          :tracks="localTracks"
+          :column-number="1"
+          type="local"
+          dbclick-track-func="playLocalTracks"
+        />
+        <div v-else class="local-music-empty">
+          {{ $t('library.localEmpty') }}
         </div>
       </div>
 
@@ -227,6 +255,8 @@ import TrackList from '@/components/TrackList.vue';
 import CoverRow from '@/components/CoverRow.vue';
 import SvgIcon from '@/components/SvgIcon.vue';
 import MvRow from '@/components/MvRow.vue';
+import { ipcRenderer as electronIpcRenderer } from '@/utils/electronBridge';
+import { readLocalLibrary, rememberLocalTracks } from '@/utils/localLibrary';
 
 /**
  * Pick the lyric part from a string formed in `[timecode] lyric`.
@@ -248,6 +278,7 @@ export default {
       lyric: undefined,
       currentTab: 'playlists',
       playHistoryMode: 'week',
+      localTracks: [],
     };
   },
   computed: {
@@ -306,10 +337,12 @@ export default {
       if (!this.show) NProgress.start();
     }, 1000);
     this.loadData();
+    this.loadLocalLibrary();
   },
   activated() {
     this.$parent.$refs.scrollbar.restorePosition();
     this.loadData();
+    this.loadLocalLibrary();
     dailyTask();
   },
   methods: {
@@ -351,11 +384,12 @@ export default {
       );
     },
     updateCurrentTab(tab) {
-      if (!isAccountLoggedIn() && tab !== 'playlists') {
+      if (!isAccountLoggedIn() && tab !== 'playlists' && tab !== 'local') {
         this.showToast(locale.t('toast.needToLogin'));
         return;
       }
       this.currentTab = tab;
+      if (tab === 'local') this.loadLocalLibrary();
       this.$parent.$refs.main.scrollTo({ top: 375, behavior: 'smooth' });
     },
     goToLikedSongsList() {
@@ -396,6 +430,35 @@ export default {
     changePlaylistFilter(type) {
       this.updateData({ key: 'libraryPlaylistFilter', value: type });
       window.scrollTo({ top: 375, behavior: 'smooth' });
+    },
+    async loadLocalLibrary() {
+      const stored = readLocalLibrary();
+      this.localTracks = stored;
+      if (!stored.length || !electronIpcRenderer) return;
+      try {
+        const fresh = await electronIpcRenderer.invoke(
+          'local:parse-paths',
+          stored.map(track => track.localPath)
+        );
+        if (fresh?.length) {
+          this.localTracks = fresh;
+          rememberLocalTracks(fresh);
+        }
+      } catch (error) {
+        // 文件已移动/删除时保留旧列表，不阻断页面
+      }
+    },
+    async openLocalFiles() {
+      if (!electronIpcRenderer) return;
+      try {
+        const tracks = await electronIpcRenderer.invoke('local:open-files');
+        if (!tracks?.length) return;
+        this.localTracks = tracks;
+        rememberLocalTracks(tracks);
+        await this.$store.state.player.playLocalTracks(tracks);
+      } catch (error) {
+        this.showToast('打开本地文件失败');
+      }
     },
     selectUploadFiles() {
       this.$refs.cloudDiskUploadInput.click();
@@ -620,5 +683,28 @@ button.playHistory-button--selected {
   &:active {
     transform: none;
   }
+}
+
+.local-music-panel {
+  padding-top: 8px;
+}
+
+.local-music-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.local-music-count {
+  font-size: 13px;
+  opacity: 0.6;
+}
+
+.local-music-empty {
+  padding: 48px 0;
+  color: var(--color-text);
+  opacity: 0.55;
+  text-align: center;
 }
 </style>

@@ -183,6 +183,7 @@ export default {
     ...mapMutations(['updateModal']),
     ...mapActions(['nextTrack', 'showToast', 'likeATrack']),
     openMenu(e, track, index = -1) {
+      if (this.type === 'local') return;
       this.rightClickedTrack = track;
       this.rightClickedTrackIndex = index;
       this.$refs.menu.openMenu(e);
@@ -211,6 +212,9 @@ export default {
       } else if (this.dbclickTrackFunc === 'dailyTracks') {
         let trackIDs = this.tracks.map(t => t.id);
         this.player.replacePlaylist(trackIDs, '/daily/songs', 'url', trackID);
+      } else if (this.dbclickTrackFunc === 'playLocalTracks') {
+        const index = this.tracks.findIndex(track => track.id === trackID);
+        this.player.playLocalTracks(this.tracks, index < 0 ? 0 : index);
       } else if (this.dbclickTrackFunc === 'playCloudDisk') {
         let trackIDs = this.tracks.map(t => t.id || t.songId);
         this.player.replacePlaylist(trackIDs, this.id, 'cloudDisk', trackID);

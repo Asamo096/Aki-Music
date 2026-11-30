@@ -19,6 +19,9 @@ export default {
     charts: '排行榜',
   },
   library: {
+    localMusic: '本地音乐',
+    openLocalFiles: '打开本地文件',
+    localEmpty: '还没有本地音乐。打开音频文件后会出现在这里。',
     sLibrary: '的音乐库',
     likedSongs: '我喜欢的音乐',
     sLikedSongs: '喜欢的音乐',

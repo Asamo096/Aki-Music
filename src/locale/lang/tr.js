@@ -22,6 +22,9 @@ export default {
     charts: 'Listeler',
   },
   library: {
+    localMusic: 'Yerel Müzik',
+    openLocalFiles: 'Yerel Dosyaları Aç',
+    localEmpty: 'Henüz yerel müzik yok. Açılan ses dosyaları burada görünecek.',
     sLibrary: "'in Kütüphanesi",
     likedSongs: 'Beğenilen Müzikler',
     sLikedSongs: "'in Beğendiği Müzikler",

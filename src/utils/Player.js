@@ -13,6 +13,7 @@ import {
   hasCachedTrackSource,
   prefetchCover,
 } from '@/utils/db';
+import { rememberLocalTracks } from '@/utils/localLibrary';
 import { loadLyrics } from '@/lyrics';
 import requestScheduler, { isAbortError } from '@/net/requestScheduler';
 import { isCreateMpris, isCreateTray } from '@/utils/platform';
@@ -544,21 +545,40 @@ export default class {
         return source ?? this._getAudioSourceFromUnblockMusic(track);
       });
   }
-  async playLocalTracks(tracks) {
-    const list = (tracks || []).filter(
-      track => track?.id && track.source === 'local' && track.localUrl
+  async playLocalTracks(tracks, startIndex = 0) {
+    const sanitized = (tracks || []).filter(
+      track => track?.source === 'local' && track.localPath
     );
+    if (!sanitized.length) return false;
+    let list = sanitized.filter(track => track.id && track.localUrl);
+    // 从曲库恢复的旧条目没有 token：重新解析一次，拿到新的 localUrl/封面
+    if (list.length !== sanitized.length && ipcRenderer) {
+      try {
+        const parsed = await ipcRenderer.invoke(
+          'local:parse-paths',
+          sanitized.map(track => track.localPath)
+        );
+        if (parsed?.length) list = parsed;
+      } catch (error) {
+        // 解析失败则只能播放已有 token 的条目
+      }
+    }
     if (!list.length) return false;
+    rememberLocalTracks(list);
+    const index = Math.min(
+      Math.max(0, Number(startIndex) || 0),
+      Math.max(0, list.length - 1)
+    );
     this._localTracks = new Map(list.map(track => [track.id, track]));
     this._isPersonalFM = false;
     this._playlistSource = { type: 'local', id: 0 };
     this._playNextList = [];
     this._list = list.map(track => track.id);
-    this._current = 0;
+    this._current = index;
     this._shuffledList = [];
     this._shuffledCurrent = 0;
     this._shuffle = false;
-    return this._replaceCurrentTrack(list[0].id, true);
+    return this._replaceCurrentTrack(list[index].id, true);
   }
 
   _resolveTrackDetail(id, options) {
