@@ -1,5 +1,10 @@
 <template>
-  <div id="app" :class="{ 'user-select-none': userSelectNone }">
+  <div
+    id="app"
+    :class="{ 'user-select-none': userSelectNone }"
+    @dragover.prevent
+    @drop.prevent="handleFileDrop"
+  >
     <Scrollbar v-show="!showLyrics" ref="scrollbar" />
     <Navbar v-show="showNavbar" ref="navbar" />
     <main
@@ -42,7 +47,10 @@ import {
   stopLyricsStateBroadcast,
 } from '@/desktopLyrics/broadcast';
 import { CHANNELS } from '@/shared/lyricsSnapshot';
-import { ipcRenderer as electronIpcRenderer } from '@/utils/electronBridge';
+import {
+  ipcRenderer as electronIpcRenderer,
+  getPathForFile,
+} from '@/utils/electronBridge';
 import { mapState } from 'vuex';
 
 export default {
@@ -137,6 +145,25 @@ export default {
     },
     handleScroll() {
       this.$refs.scrollbar.handleScroll();
+    },
+    async handleFileDrop(event) {
+      if (!electronIpcRenderer) return;
+      const files = Array.from(event.dataTransfer?.files || []);
+      const paths = files.map(file => getPathForFile(file)).filter(Boolean);
+      if (!paths.length) return;
+      try {
+        const tracks = await electronIpcRenderer.invoke(
+          'local:parse-paths',
+          paths
+        );
+        if (!tracks?.length) {
+          this.$store.dispatch('showToast', '没有可播放的音频文件');
+          return;
+        }
+        await this.player.playLocalTracks(tracks);
+      } catch (error) {
+        this.$store.dispatch('showToast', '打开本地文件失败');
+      }
     },
   },
 };

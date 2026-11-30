@@ -45,6 +45,9 @@ const excludeSaveKeys = [
   '_playing',
   '_personalFMLoading',
   '_personalFMNextLoading',
+  // Map / AbortController 不能 JSON 序列化；本地曲目 token 也不能跨进程重启复用
+  '_localTracks',
+  '_prefetchAbort',
 ];
 
 function setTitle(track) {
@@ -99,6 +102,8 @@ export default class {
      */
     this.createdBlobRecords = [];
 
+    /** 本地曲目：id -> 元数据（M6-A，打开文件时建立） */
+    this._localTracks = new Map();
     /** 当前播放请求序号/预取状态：异步结果回来时用于丢弃过期请求 */
     this._replaceSeq = 0;
     this._prefetchingTrack = null;
@@ -227,6 +232,17 @@ export default class {
     this._loadSelfFromLocalStorage();
     this._howler?.volume(this.volume);
 
+    // 本地文件的 token 只在本进程有效；重启后不恢复本地队列，
+    // 避免用失效的 aki-local URL 去恢复播放。
+    if (this._currentTrack?.source === 'local') {
+      this._enabled = false;
+      this._playing = false;
+      this._currentTrack = { id: 0 };
+      this._list = [];
+      this._current = 0;
+      this._playlistSource = { type: 'album', id: 123 };
+    }
+
     if (this._enabled) {
       // 恢复当前播放歌曲
       this._replaceCurrentTrack(this.currentTrackID, false).then(() => {
@@ -315,6 +331,8 @@ export default class {
     if (firstTrackID !== 'first') this._shuffledList.unshift(firstTrackID);
   }
   async _scrobble(track, time, completed = false) {
+    // 本地文件没有网易云 id，也没有一起听/打卡语义
+    if (!track || track.source === 'local') return;
     console.debug(
       `[debug][Player.js] scrobble track 👉 ${track.name} by ${track.ar[0].name} 👉 time:${time} completed: ${completed}`
     );
@@ -358,7 +376,11 @@ export default class {
       src: [source],
       html5: true,
       preload: true,
-      format: ['mp3', 'flac'],
+      // 本地协议 URL 没有扩展名，必须显式告诉 Howler 容器格式
+      format:
+        this._currentTrack?.source === 'local'
+          ? [this._currentTrack.localFormat || 'mp3']
+          : ['mp3', 'flac'],
       onend: () => {
         this._nextTrackCallback();
       },
@@ -511,6 +533,9 @@ export default class {
     return this._getAudioSourceBlobURL(buffer);
   }
   _getAudioSource(track, options = {}) {
+    if (track.source === 'local') {
+      return Promise.resolve(track.localUrl);
+    }
     return this._getAudioSourceFromCache(String(track.id))
       .then(source => {
         return source ?? this._getAudioSourceFromNetease(track, options);
@@ -519,6 +544,33 @@ export default class {
         return source ?? this._getAudioSourceFromUnblockMusic(track);
       });
   }
+  async playLocalTracks(tracks) {
+    const list = (tracks || []).filter(
+      track => track?.id && track.source === 'local' && track.localUrl
+    );
+    if (!list.length) return false;
+    this._localTracks = new Map(list.map(track => [track.id, track]));
+    this._isPersonalFM = false;
+    this._playlistSource = { type: 'local', id: 0 };
+    this._playNextList = [];
+    this._list = list.map(track => track.id);
+    this._current = 0;
+    this._shuffledList = [];
+    this._shuffledCurrent = 0;
+    this._shuffle = false;
+    return this._replaceCurrentTrack(list[0].id, true);
+  }
+
+  _resolveTrackDetail(id, options) {
+    if (typeof id === 'string' && id.startsWith('local:')) {
+      const track = this._localTracks.get(id);
+      return track
+        ? Promise.resolve({ songs: [track] })
+        : Promise.reject(new Error(`本地曲目不存在: ${id}`));
+    }
+    return getTrackDetail(id, options);
+  }
+
   _replaceCurrentTrack(
     id,
     autoplay = true,
@@ -531,7 +583,7 @@ export default class {
     if (autoplay && this._currentTrack.name) {
       this._scrobble(this.currentTrack, this._howler?.seek());
     }
-    return getTrackDetail(id, {
+    return this._resolveTrackDetail(id, {
       priority: 'P0',
       group: 'playback',
     })
@@ -623,6 +675,7 @@ export default class {
       : this._getNextTrack()[0];
     if (!nextTrackID) return;
     if (this._personalFMTrack.id == nextTrackID) return;
+    if (String(nextTrackID).startsWith('local:')) return;
     if (this._prefetchingTrack === nextTrackID) return;
 
     this._prefetchAbort?.abort();
@@ -737,25 +790,39 @@ export default class {
       return;
     }
     let artists = track.ar.map(a => a.name);
+    const isLocal = track.source === 'local';
+    const coverUrl = track.al?.picUrl || '';
     const metadata = {
       title: track.name,
       artist: artists.join(','),
       album: track.al.name,
-      artwork: [
-        {
-          src: track.al.picUrl + '?param=224y224',
-          type: 'image/jpg',
-          sizes: '224x224',
-        },
-        {
-          src: track.al.picUrl + '?param=512y512',
-          type: 'image/jpg',
-          sizes: '512x512',
-        },
-      ],
+      ...(coverUrl
+        ? {
+            artwork: isLocal
+              ? [
+                  {
+                    src: coverUrl,
+                    type: 'image/jpeg',
+                    sizes: '512x512',
+                  },
+                ]
+              : [
+                  {
+                    src: coverUrl + '?param=224y224',
+                    type: 'image/jpg',
+                    sizes: '224x224',
+                  },
+                  {
+                    src: coverUrl + '?param=512y512',
+                    type: 'image/jpg',
+                    sizes: '512x512',
+                  },
+                ],
+          }
+        : {}),
       length: this.currentTrackDuration,
       trackId: this.current,
-      url: '/trackid/' + track.id,
+      url: isLocal ? track.localPath : '/trackid/' + track.id,
     };
 
     navigator.mediaSession.metadata = new window.MediaMetadata(metadata);
@@ -765,7 +832,10 @@ export default class {
   }
   // OSDLyrics 会检测 Mpris 状态并寻找对应歌词文件，所以要在更新 Mpris 状态之前保证歌词下载完成
   async _updateMprisState(track, metadata) {
-    if (!store.state.settings.enableOsdlyricsSupport) {
+    if (
+      !store.state.settings.enableOsdlyricsSupport ||
+      track.source === 'local'
+    ) {
       return ipcRenderer?.send('metadata', metadata);
     }
 
@@ -964,12 +1034,17 @@ export default class {
       // 避免因"忘记设置"导致在播放时播放器不显示的Bug
       this._enabled = true;
       this._setPlaying(true);
-      listenTogetherService.onPlay();
+      if (this._currentTrack.source !== 'local') {
+        listenTogetherService.onPlay();
+        this._playDiscordPresence(this._currentTrack, this.seek());
+      }
       if (this._currentTrack.name) {
         setTitle(this._currentTrack);
       }
-      this._playDiscordPresence(this._currentTrack, this.seek());
-      if (store.state.lastfm.key !== undefined) {
+      if (
+        this._currentTrack.source !== 'local' &&
+        store.state.lastfm.key !== undefined
+      ) {
         trackUpdateNowPlaying({
           artist: this.currentTrack.ar[0].name,
           track: this.currentTrack.name,

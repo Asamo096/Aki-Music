@@ -48,7 +48,10 @@
               </span>
             </div>
           </div>
-          <div class="like-button">
+          <div
+            v-if="player.currentTrack.source !== 'local'"
+            class="like-button"
+          >
             <button-icon
               :title="
                 player.isCurrentTrackLiked

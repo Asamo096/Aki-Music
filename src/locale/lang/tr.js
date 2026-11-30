@@ -4,6 +4,7 @@ export default {
     songs: 'Müzikler',
   },
   nav: {
+    localFiles: 'Yerel Dosyalar',
     home: 'Anasayfa',
     explore: 'Keşfet',
     library: 'Kitaplık',

@@ -80,6 +80,9 @@ importers:
       mpris-service:
         specifier: ^2.1.2
         version: 2.1.2
+      music-metadata:
+        specifier: 7.14.0
+        version: 7.14.0
       node-vibrant:
         specifier: ^3.2.1-alpha.1
         version: 3.2.1-alpha.1

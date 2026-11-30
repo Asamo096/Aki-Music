@@ -4,6 +4,7 @@ export default {
     songs: 'Songs',
   },
   nav: {
+    localFiles: 'Local Files',
     home: 'Home',
     explore: 'Explore',
     library: 'Library',

@@ -17,3 +17,9 @@ export const ipcRenderer = bridge ? bridge.ipcRenderer : null;
 
 /** 主进程的真实平台标识（'win32' / 'darwin' / 'linux'）；Web 下为空串 */
 export const platform = bridge ? bridge.platform : '';
+
+/** 拖拽文件转真实路径（仅 Electron 有实现） */
+export const getPathForFile =
+  bridge && bridge.getPathForFile
+    ? file => bridge.getPathForFile(file)
+    : () => '';

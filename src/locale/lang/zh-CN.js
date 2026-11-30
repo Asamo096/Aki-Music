@@ -4,6 +4,7 @@ export default {
     songs: '首歌',
   },
   nav: {
+    localFiles: '本地文件',
     home: '首页',
     explore: '发现',
     library: '音乐库',

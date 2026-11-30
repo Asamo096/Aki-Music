@@ -21,6 +21,7 @@ import {
 import { startNeteaseMusicApi } from './electron/services';
 import { initIpcMain } from './electron/ipcMain.js';
 import { initTrackCache } from './electron/trackCache';
+import { initLocalMusic } from './electron/localMusic';
 import { createMenu } from './electron/menu';
 import { createTray } from '@/electron/tray';
 import { createTouchBar } from './electron/touchBar';
@@ -133,6 +134,8 @@ class Background {
 
     // 歌曲缓存目录：安装程序可写 cache-dir.txt，应用内也可修改
     initTrackCache(this.store);
+    // 本地音乐（M6-A）：打开文件、元数据、aki-local 协议
+    initLocalMusic();
 
     // create Express app
     this.createExpressApp();
@@ -444,11 +447,11 @@ class Background {
       // （封面、头像），且未登录时的音频外链会 302 到 http 的 CDN 地址。
       // 页面本身由本地 http 服务提供，此处放开 http 不额外扩大风险；
       // 真正关键的是 script-src 仍为 'self'。
-      "img-src 'self' data: blob: https: http:",
+      "img-src 'self' data: blob: https: http: aki-local:",
       // 音频与 MV 来自 CDN、本地 blob（缓存音源）或 data:（bilibili 音源）。
       // 解锁音源（UnblockNeteaseMusic）还会命中酷狗/QQ 等不同主机，
       // 因此这里不做主机白名单。
-      "media-src 'self' data: blob: https: http:",
+      "media-src 'self' data: blob: https: http: aki-local:",
       // Vue 的 scoped 样式与大量内联 style 绑定需要 style 内联
       "style-src 'self' 'unsafe-inline'",
       "script-src 'self'",
@@ -458,7 +461,7 @@ class Background {
       // 与 AMLL 歌词库（逐字歌词的首选来源，见 src/lyrics/sources/amll.ts）。
       // 其余第三方地址（github / last.fm 授权页 / Vercel 徽章等）走 window.open
       // 或作为 img/media 加载，不受 connect-src 约束。
-      "connect-src 'self' https://ws.audioscrobbler.com https://api.amll.dev",
+      "connect-src 'self' https://ws.audioscrobbler.com https://api.amll.dev aki-local:",
       "worker-src 'self' blob:",
       "object-src 'none'",
       "base-uri 'self'",

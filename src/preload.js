@@ -11,7 +11,7 @@
  * ⚠ 新增 IPC 通道时必须同步下面三张表，否则调用会被静默拒绝（仅打印警告）。
  *   三张表的取值与主进程 `ipcMain.on/handle` 注册的通道一一对应。
  */
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 /** 渲染进程 → 主进程，单向通知 */
 const SEND_CHANNELS = [
@@ -71,6 +71,10 @@ const INVOKE_CHANNELS = [
   'cache:write',
   'cache:delete',
   'cache:clear',
+  // 本地音乐（M6-A）
+  'local:open-files',
+  'local:parse-paths',
+  'local:get-lyrics',
 ];
 
 /** 主进程 → 渲染进程，事件订阅 */
@@ -114,6 +118,15 @@ const warn = (kind, channel) => {
 contextBridge.exposeInMainWorld('aki', {
   /** 主进程的真实平台标识；渲染进程据此判断平台（见 utils/platform.js） */
   platform: process.platform,
+
+  /** 拖拽 Files → 真实路径（Electron 32+ 用 webUtils，不能再读 File.path） */
+  getPathForFile: file => {
+    try {
+      return webUtils.getPathForFile(file);
+    } catch (error) {
+      return '';
+    }
+  },
 
   ipcRenderer: {
     send(channel, ...args) {

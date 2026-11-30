@@ -53,6 +53,7 @@
     "lodash": "^4.17.20",
     "md5": "^2.3.0",
     "mpris-service": "^2.1.2",
+    "music-metadata": "7.14.0",
     "node-vibrant": "^3.2.1-alpha.1",
     "nprogress": "^0.2.0",
     "pac-proxy-agent": "^4.1.0",
@@ -122,12 +123,12 @@
     }
   },
   "optionalDependencies": {
-    "@unblockneteasemusic/rust-napi-win32-x64-msvc": "0.4.0",
-    "@unblockneteasemusic/rust-napi-darwin-x64": "0.4.0",
     "@unblockneteasemusic/rust-napi-darwin-arm64": "0.4.0",
-    "@unblockneteasemusic/rust-napi-linux-x64-gnu": "0.4.0",
+    "@unblockneteasemusic/rust-napi-darwin-x64": "0.4.0",
     "@unblockneteasemusic/rust-napi-linux-arm64-gnu": "0.4.0",
+    "@unblockneteasemusic/rust-napi-linux-arm64-musl": "0.4.0",
+    "@unblockneteasemusic/rust-napi-linux-x64-gnu": "0.4.0",
     "@unblockneteasemusic/rust-napi-linux-x64-musl": "0.4.0",
-    "@unblockneteasemusic/rust-napi-linux-arm64-musl": "0.4.0"
+    "@unblockneteasemusic/rust-napi-win32-x64-msvc": "0.4.0"
   }
 }

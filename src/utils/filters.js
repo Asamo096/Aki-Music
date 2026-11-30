@@ -62,6 +62,8 @@ Vue.filter('formatAlbumType', (type, album) => {
 
 Vue.filter('resizeImage', (imgUrl, size = 512) => {
   if (!imgUrl) return '';
+  // 本地协议/内嵌 data URL 不走网易云图片参数
+  if (/^(aki-local:|data:|blob:)/i.test(imgUrl)) return imgUrl;
   let httpsImgUrl = imgUrl;
   if (imgUrl.slice(0, 5) !== 'https') {
     httpsImgUrl = 'https' + imgUrl.slice(4);

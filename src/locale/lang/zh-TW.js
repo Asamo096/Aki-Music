@@ -4,6 +4,7 @@ export default {
     songs: '首歌',
   },
   nav: {
+    localFiles: '本機檔案',
     home: '首頁',
     explore: '發現',
     library: '音樂庫',

@@ -814,7 +814,14 @@ export default {
 
       let data = null;
       try {
-        if (isCloudTrack) {
+        if (track.source === 'local') {
+          // 本地文件只找同名 .lrc，不请求网易云
+          const lrc = await electronIpcRenderer.invoke(
+            'local:get-lyrics',
+            track.localPath
+          );
+          data = lrc ? parseLyricPayload(lrc, { format: 'lrc' }) : null;
+        } else if (isCloudTrack) {
           //云盘未设置关联的歌曲获取其内置歌词
           const cloud = await getCloudLyric(
             track.id,

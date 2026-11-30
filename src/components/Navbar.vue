@@ -25,6 +25,14 @@
           :class="{ active: $route.name === 'library' }"
           >{{ $t('nav.library') }}</router-link
         >
+        <button
+          v-if="isElectron"
+          class="local-file-button"
+          type="button"
+          @click="openLocalFiles"
+        >
+          {{ $t('nav.localFiles') }}
+        </button>
       </div>
       <div class="right-part">
         <div class="search-box">
@@ -79,6 +87,7 @@ import { mapState } from 'vuex';
 import { isLooseLoggedIn, doLogout } from '@/utils/auth';
 import { REPO_URL } from '@/config/app';
 import { isLinux, isWindows } from '@/utils/platform';
+import { ipcRenderer as electronIpcRenderer } from '@/utils/electronBridge';
 
 // import icons for win32 title bar
 // icons by https://github.com/microsoft/vscode-codicons
@@ -106,6 +115,7 @@ export default {
       enableLinuxTitlebar: false,
       // 仓库地址未配置时隐藏入口，避免指向不存在或错误的产品
       repoUrl: REPO_URL,
+      isElectron: process.env.IS_ELECTRON === true,
     };
   },
   computed: {
@@ -168,6 +178,16 @@ export default {
         this.$router.push({ name: 'login' });
       }
     },
+    async openLocalFiles() {
+      if (!electronIpcRenderer) return;
+      try {
+        const tracks = await electronIpcRenderer.invoke('local:open-files');
+        if (!tracks?.length) return;
+        await this.$store.state.player.playLocalTracks(tracks);
+      } catch (error) {
+        this.$store.dispatch('showToast', '打开本地文件失败');
+      }
+    },
   },
 };
 </script>
@@ -225,6 +245,26 @@ nav.has-custom-titlebar {
 @media (max-width: 970px) {
   .navigation-buttons {
     flex: unset;
+  }
+}
+
+.local-file-button {
+  -webkit-app-region: no-drag;
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: 0.2s;
+
+  &:hover {
+    opacity: 1;
+    background: var(--color-secondary-bg-for-transparent);
   }
 }
 
