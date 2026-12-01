@@ -39,16 +39,38 @@ const copyDir = (source, target) => {
   }
 };
 
-exports.default = async function beforePack() {
-  const platformPackage = `@koromix/koffi-${process.platform}-${process.arch}`;
+exports.default = async function beforePack(context = {}) {
+  const targetPlatform = context.electronPlatformName || process.platform;
+  const archNames = ['ia32', 'x64', 'armv7l', 'arm64', 'universal'];
+  const targetArch =
+    typeof context.arch === 'number'
+      ? archNames[context.arch] || process.arch
+      : context.arch || process.arch;
   const stagedDir = path.join(__dirname, '..', 'build', 'native', 'koffi');
+
+  // 桌面歌词壁纸层只支持 Windows；Linux/macOS 不携带 koffi 原生包，
+  // 也避免交叉构建时把 Windows 的 koffi 二进制塞进 Linux 包。
+  if (targetPlatform !== 'win32') {
+    fs.rmSync(stagedDir, { recursive: true, force: true });
+    fs.mkdirSync(stagedDir, { recursive: true });
+    log(`目标平台 ${targetPlatform} 不需要 koffi，已清空暂存目录`);
+    return;
+  }
+
+  const platformPackage = `@koromix/koffi-${targetPlatform}-${targetArch}`;
 
   try {
     const koffiEntry = require.resolve('koffi');
     // koffi 的入口在 <store>/node_modules/koffi/，同级的 @koromix 就是平台包
-    const sourceDir = path.resolve(path.dirname(koffiEntry), '..', platformPackage);
+    const sourceDir = path.resolve(
+      path.dirname(koffiEntry),
+      '..',
+      platformPackage
+    );
     if (!fs.existsSync(sourceDir)) {
-      log(`未找到 ${platformPackage}（sourceDir=${sourceDir}）；桌面歌词在该平台不可用`);
+      log(
+        `未找到 ${platformPackage}（sourceDir=${sourceDir}）；桌面歌词在该平台不可用`
+      );
       return;
     }
     fs.rmSync(stagedDir, { recursive: true, force: true });

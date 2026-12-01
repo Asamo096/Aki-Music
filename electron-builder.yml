@@ -124,6 +124,8 @@ win:
 linux:
   # Linux 可执行文件名；默认取 productName 会产生带空格的命令
   executableName: aki-music
+  # 让 .desktop 文件名/StartupWMClass 与 Electron app_id 对齐，避免任务栏重复图标
+  syncDesktopName: true
   category: Music
   # 指向 PNG 尺寸目录（16x16.png … 1024x1024.png），而非 .icns。
   # 上游此处误指 build/icon.icns——那是 macOS 格式，Linux 用不了。
@@ -154,6 +156,25 @@ linux:
 
 dmg:
   icon: build/icons/icon.icns
+
+rpm:
+  packageName: aki-music
+  vendor: Asamo096
+  maintainer: Asamo096 <asamo096@outlook.com>
+  packageCategory: Applications/Multimedia
+  fpm:
+    - --license=AGPL-3.0-or-later
+  # Fedora 系包名；gtk3/nss/libXScrnSaver 等由 electron-builder 默认补齐。
+  depends:
+    - gtk3
+    - libnotify
+    - nss
+    - libXScrnSaver
+    - libXtst
+    - xdg-utils
+    - at-spi2-core
+    - libuuid
+    - libsecret
 
 nsis:
   # portable 与 nsis 的扩展名都是 .exe，若共用顶层 artifactName 会互相覆盖，
