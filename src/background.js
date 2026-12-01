@@ -359,8 +359,14 @@ class Background {
     if (!this.desktopLyricsIpcReady) {
       this.desktopLyricsIpcReady = true;
       const preloadPath = path.join(__dirname, 'preload.js');
-      const isMainSender = event =>
-        Boolean(this.window) && event.sender === this.window.webContents;
+      const isMainSender = event => {
+        const win = this.window;
+        // 退出/切歌时的 lyrics-state 心跳可能在窗口销毁后才到达；
+        // 访问 destroyed BrowserWindow 的 webContents 会抛 Object has been destroyed。
+        return (
+          Boolean(win) && !win.isDestroyed() && event.sender === win.webContents
+        );
+      };
 
       setStatusReporter(status => {
         if (this.window && !this.window.isDestroyed()) {
@@ -540,7 +546,7 @@ class Background {
   openLocalPaths(paths) {
     const valid = [...new Set(paths || [])].filter(isAudioPath);
     if (!valid.length) return;
-    if (this.window && this.localRendererReady) {
+    if (this.window && !this.window.isDestroyed() && this.localRendererReady) {
       this.window.show();
       if (this.window.isMinimized()) this.window.restore();
       this.window.focus();
@@ -594,11 +600,15 @@ class Background {
     });
 
     this.window.on('maximize', () => {
-      this.window.webContents.send('isMaximized', true);
+      if (this.window && !this.window.isDestroyed()) {
+        this.window.webContents.send('isMaximized', true);
+      }
     });
 
     this.window.on('unmaximize', () => {
-      this.window.webContents.send('isMaximized', false);
+      if (this.window && !this.window.isDestroyed()) {
+        this.window.webContents.send('isMaximized', false);
+      }
     });
 
     // Electron 22 起移除了 'new-window' 事件，改用 setWindowOpenHandler。
