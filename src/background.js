@@ -53,7 +53,7 @@ import {
   isRemoteSender,
   setRemoteStatusReporter,
 } from '@/electron/remoteWindow';
-import { describeDesktop } from '@/electron/wallpaper';
+import { describeDesktop, getWallpaperSupport } from '@/electron/wallpaper';
 import { CHANNELS } from '@/shared/lyricsSnapshot';
 import { PRODUCT_NAME, RELEASES_URL } from '@/config/app';
 import { spawn } from 'child_process';
@@ -383,6 +383,7 @@ class Background {
           ok: true,
           status: getDesktopLyricsStatus(),
           desktop: describeDesktop(),
+          support: getWallpaperSupport(),
         };
       });
 

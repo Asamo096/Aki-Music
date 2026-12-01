@@ -300,7 +300,7 @@
               </button-icon>
               <!-- 桌面歌词（M3-A）：把歌词挂进桌面壁纸层 -->
               <button-icon
-                v-if="isElectron"
+                v-if="isElectron && desktopLyricsSupported"
                 :title="$t('settings.desktopLyrics.toggle')"
                 :class="{ active: desktopLyricsOpen }"
                 @click.native="toggleDesktopLyrics"
@@ -473,6 +473,8 @@ export default {
       coverAccent: '',
       /** 桌面歌词（M3-A）开关状态 */
       desktopLyricsOpen: false,
+      /** 主进程能力探测：Windows 11 24H2+ 才显示桌面歌词入口 */
+      desktopLyricsSupported: false,
       /** 远程控制窗口（M3-B）开关状态 */
       remoteOpen: false,
       /** 歌词请求序号：换歌后旧请求晚到时用它丢弃结果（见 getLyric） */
@@ -655,6 +657,7 @@ export default {
         .invoke(CHANNELS.query)
         .then(result => {
           this.desktopLyricsOpen = Boolean(result?.status?.open);
+          this.desktopLyricsSupported = Boolean(result?.support?.supported);
         })
         .catch(() => {});
       ipcRenderer.on(CHANNELS.remoteStatus, (_event, status) => {
