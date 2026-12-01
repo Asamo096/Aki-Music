@@ -252,7 +252,6 @@ button {
   align-items: center;
   padding: 8px;
   border-radius: 12px;
-  user-select: none;
 
   .no {
     display: flex;

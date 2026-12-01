@@ -938,6 +938,8 @@ export default {
       return this.$store.state.player?.seek?.(null, false) ?? 0;
     },
     clickLyricLine(value, startPlay = false) {
+      // 拖选歌词文本时不要触发 seek
+      if (window.getSelection?.()?.toString()) return;
       // TODO: 双击选择还会选中文字，考虑搞个右键菜单复制歌词
       if (window.getSelection().toString().length === 0 && !this.instrumental) {
         this.player.seek(value);

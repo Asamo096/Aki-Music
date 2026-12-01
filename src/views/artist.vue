@@ -415,7 +415,6 @@ export default {
   }
 
   .description {
-    user-select: none;
     font-size: 14px;
     opacity: 0.68;
     margin-top: 24px;
