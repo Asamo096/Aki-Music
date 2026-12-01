@@ -73,6 +73,29 @@ body {
   background-color: var(--color-body-bg);
 }
 
+/* 桌面应用交互：固定文本默认不可选中，避免点击/拖动 UI 时误选。
+   输入框、文本域和可编辑区域仍保留正常文本选择。 */
+html,
+body {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input,
+textarea,
+select,
+[contenteditable='true'],
+[contenteditable='plaintext-only'] {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* 需要允许用户复制静态内容的局部区域（按需添加 class） */
+.selectable-text {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+}
+
 html {
   overflow-y: var(--html-overflow-y);
   min-width: 768px;
