@@ -452,13 +452,13 @@ export default {
       for (const track of tracks) {
         let title = '';
         if (this.localGroup === 'albums') {
-          title = track.al?.name || '未知专辑';
+          title = track.al?.name || this.$t('library.localUnknownAlbum');
         } else if (this.localGroup === 'artists') {
-          title = track.ar?.[0]?.name || '未知艺术家';
+          title = track.ar?.[0]?.name || this.$t('library.localUnknownArtist');
         } else {
           title = track.folder
             ? this.localFolderLabel(track.folder)
-            : '单独打开的文件';
+            : this.$t('library.localLooseFiles');
         }
         if (!groups.has(title)) groups.set(title, []);
         groups.get(title).push(track);
@@ -578,7 +578,7 @@ export default {
       window.scrollTo({ top: 375, behavior: 'smooth' });
     },
     localFolderLabel(folder) {
-      if (!folder) return '单独打开的文件';
+      if (!folder) return this.$t('library.localLooseFiles');
       const index = Math.max(folder.lastIndexOf('\\'), folder.lastIndexOf('/'));
       return String(folder).slice(index + 1) || folder;
     },
@@ -638,7 +638,7 @@ export default {
         }
         await this.loadLocalLibrary();
       } catch (error) {
-        this.showToast('添加本地音乐文件夹失败');
+        this.showToast(this.$t('library.localAddFolderFailed'));
       }
     },
     async scanLocalFolder(folder) {
@@ -664,14 +664,14 @@ export default {
       const folder = this.localFolderFilter;
       if (!folder || this.localScanning) return;
       if (
-        !confirm(`确定从曲库移除文件夹？
-${folder}`)
-      )
+        !confirm(`${this.$t('library.localRemoveFolderConfirm')}\n${folder}`)
+      ) {
         return;
+      }
       await removeLocalFolder(folder);
       this.localFolderFilter = '';
       await this.loadLocalLibrary();
-      this.showToast('本地文件夹已移除');
+      this.showToast(this.$t('library.localFolderRemoved'));
     },
     async rescanLocalFolders() {
       if (!electronIpcRenderer || this.localScanning) return;
@@ -680,9 +680,9 @@ ${folder}`)
           await this.scanLocalFolder(folder.path);
         }
         await this.loadLocalLibrary();
-        this.showToast('本地音乐扫描完成');
+        this.showToast(this.$t('library.localScanDone'));
       } catch (error) {
-        this.showToast('扫描本地音乐失败');
+        this.showToast(this.$t('library.localScanFailed'));
       }
     },
     async openLocalFiles() {
@@ -694,14 +694,14 @@ ${folder}`)
         await this.loadLocalLibrary();
         await this.$store.state.player.playLocalTracks(tracks);
       } catch (error) {
-        this.showToast('打开本地文件失败');
+        this.showToast(this.$t('library.localOpenFailed'));
       }
     },
     async removeLocalTrack(track) {
       if (!track?.localPath) return;
       await removeLocalTracksByPaths([track.localPath]);
       await this.loadLocalLibrary();
-      this.showToast('已从本地音乐移除');
+      this.showToast(this.$t('library.localRemoved'));
     },
     async playLocalTrack({ tracks, index }) {
       const target = tracks?.[index];
@@ -740,7 +740,7 @@ ${folder}`)
           .filter(Boolean);
         if (!byPath.get(target.localPath)?.localUrl) {
           await this.loadLocalLibrary();
-          this.showToast('本地文件不存在，已从本地音乐中移除');
+          this.showToast(this.$t('library.localMissingRemoved'));
           return;
         }
         const nextIndex = fresh.findIndex(
@@ -752,7 +752,7 @@ ${folder}`)
         );
         if (missing.length) await this.loadLocalLibrary();
       } catch (error) {
-        this.showToast('无法读取本地文件');
+        this.showToast(this.$t('library.localReadFailed'));
       }
     },
     selectUploadFiles() {
