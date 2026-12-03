@@ -95,6 +95,33 @@ const coverDir = () => path.join(app.getPath('userData'), 'local-covers');
 const coverFileFor = (id, ext = '.jpg') =>
   path.join(coverDir(), `${String(id).replace(/^local:/, '')}${ext}`);
 
+const findSidecarCover = async audioPath => {
+  const dir = path.dirname(audioPath);
+  const candidates = [
+    'cover.jpg',
+    'cover.jpeg',
+    'cover.png',
+    'cover.webp',
+    'folder.jpg',
+    'folder.jpeg',
+    'folder.png',
+    'front.jpg',
+    'front.jpeg',
+    'album.jpg',
+    'album.jpeg',
+  ];
+  for (const name of candidates) {
+    const candidate = path.join(dir, name);
+    try {
+      const stat = await fs.promises.stat(candidate);
+      if (stat.isFile()) return candidate;
+    } catch (error) {
+      // 继续找下一个
+    }
+  }
+  return null;
+};
+
 const existingCoverPath = id => {
   for (const ext of ['.jpg', '.png', '.webp']) {
     const candidate = coverFileFor(id, ext);
@@ -203,7 +230,17 @@ const parseLocalFile = async inputPath => {
   const album = (common.album || '未知专辑').trim();
   const picture = common.picture?.[0];
   const trackId = hashPath(realPath);
-  const coverPath = await saveCover(trackId, picture);
+  let coverPath = await saveCover(trackId, picture);
+  if (!coverPath) {
+    const sidecar = await findSidecarCover(realPath);
+    if (sidecar) {
+      const ext = path.extname(sidecar).toLowerCase();
+      const target = coverFileFor(trackId, ext);
+      await fs.promises.mkdir(coverDir(), { recursive: true });
+      await fs.promises.copyFile(sidecar, target);
+      coverPath = target;
+    }
+  }
   const coverUrl = coverUrlForPath(coverPath);
   const localUrl = audioUrlFor(realPath, ext);
 
@@ -379,7 +416,24 @@ const readLocalLyrics = async localPath => {
       // 继续尝试下一个大小写
     }
   }
-  return null;
+  // 没有侧车 .lrc 时尝试内嵌歌词
+  try {
+    const meta = await parseFile(localPath, {
+      duration: false,
+      skipCovers: true,
+    });
+    const embedded = meta?.common?.lyrics;
+    const entries = Array.isArray(embedded)
+      ? embedded
+          .map(item => (typeof item === 'string' ? item : item?.text))
+          .filter(Boolean)
+      : typeof embedded === 'string'
+      ? [embedded]
+      : [];
+    return entries.length ? entries.join('\n') : null;
+  } catch (error) {
+    return null;
+  }
 };
 
 const parseRange = (rangeHeader, size) => {
