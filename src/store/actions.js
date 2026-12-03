@@ -64,7 +64,7 @@ export default {
     if (!isLooseLoggedIn()) return;
     if (isAccountLoggedIn()) {
       return userLikedSongsIDs({ uid: state.data.user.userId }).then(result => {
-        if (result.ids) {
+        if (result?.ids) {
           commit('updateLikedXXX', {
             name: 'songs',
             data: result.ids,
@@ -78,6 +78,7 @@ export default {
   fetchLikedSongsWithDetails: ({ state, commit }) => {
     return getPlaylistDetail(state.data.likedSongPlaylistID, true).then(
       result => {
+        if (!result?.playlist) return;
         if (result.playlist?.trackIds?.length === 0) {
           return new Promise(resolve => {
             resolve();
@@ -89,6 +90,7 @@ export default {
             .map(t => t.id)
             .join(',')
         ).then(result => {
+          if (!result?.songs) return;
           commit('updateLikedXXX', {
             name: 'songsWithDetails',
             data: result.songs,
@@ -105,7 +107,7 @@ export default {
         limit: 2000, // 最多只加载2000个歌单（等有用户反馈问题再修）
         timestamp: new Date().getTime(),
       }).then(result => {
-        if (result.playlist) {
+        if (result?.playlist) {
           commit('updateLikedXXX', {
             name: 'playlists',
             data: result.playlist,
@@ -124,7 +126,7 @@ export default {
   fetchLikedAlbums: ({ commit }) => {
     if (!isAccountLoggedIn()) return;
     return likedAlbums({ limit: 2000 }).then(result => {
-      if (result.data) {
+      if (result?.data) {
         commit('updateLikedXXX', {
           name: 'albums',
           data: result.data,
@@ -135,7 +137,7 @@ export default {
   fetchLikedArtists: ({ commit }) => {
     if (!isAccountLoggedIn()) return;
     return likedArtists({ limit: 2000 }).then(result => {
-      if (result.data) {
+      if (result?.data) {
         commit('updateLikedXXX', {
           name: 'artists',
           data: result.data,
@@ -146,7 +148,7 @@ export default {
   fetchLikedMVs: ({ commit }) => {
     if (!isAccountLoggedIn()) return;
     return likedMVs({ limit: 1000 }).then(result => {
-      if (result.data) {
+      if (result?.data) {
         commit('updateLikedXXX', {
           name: 'mvs',
           data: result.data,
@@ -158,7 +160,7 @@ export default {
     if (!isAccountLoggedIn()) return;
     // FIXME: #1242
     return cloudDisk({ limit: 1000 }).then(result => {
-      if (result.data) {
+      if (result?.data) {
         commit('updateLikedXXX', {
           name: 'cloudDisk',
           data: result.data,
@@ -174,9 +176,9 @@ export default {
     ]).then(result => {
       const data = {};
       const dataType = { 0: 'allData', 1: 'weekData' };
-      if (result[0] && result[1]) {
+      if (result?.[0] && result?.[1]) {
         for (let i = 0; i < result.length; i++) {
-          const songData = result[i][dataType[i]].map(item => {
+          const songData = (result[i]?.[dataType[i]] || []).map(item => {
             const song = item.song;
             song.playCount = item.playCount;
             return song;
