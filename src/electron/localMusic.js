@@ -90,20 +90,65 @@ const ensureDefaultCover = () => {
   return token;
 };
 
-const coverUrlFor = (picture, audioPath) => {
-  if (picture?.data?.length) {
-    const token = crypto.randomUUID();
-    coverTokens.set(token, {
-      buffer: Buffer.from(picture.data),
-      mime: picture.format || 'image/jpeg',
-    });
-    coverTokenByPath.set(audioPath, token);
-    return `${SCHEME}://cover/${token}`;
+const coverDir = () => path.join(app.getPath('userData'), 'local-covers');
+
+const coverFileFor = (id, ext = '.jpg') =>
+  path.join(coverDir(), `${String(id).replace(/^local:/, '')}${ext}`);
+
+const existingCoverPath = id => {
+  for (const ext of ['.jpg', '.png', '.webp']) {
+    const candidate = coverFileFor(id, ext);
+    if (fs.existsSync(candidate)) return candidate;
   }
-  const cached = coverTokenByPath.get(audioPath);
+  return null;
+};
+
+const saveCover = async (id, picture) => {
+  if (!picture?.data?.length) return existingCoverPath(id);
+  const mime = picture.format || 'image/jpeg';
+  const ext = /png/i.test(mime)
+    ? '.png'
+    : /webp/i.test(mime)
+    ? '.webp'
+    : '.jpg';
+  await fs.promises.mkdir(coverDir(), { recursive: true });
+  const target = coverFileFor(id, ext);
+  await fs.promises.writeFile(target, Buffer.from(picture.data));
+  return target;
+};
+
+const isLocalCoverPath = candidate => {
+  if (typeof candidate !== 'string' || !candidate) return false;
+  if (!/\.(jpe?g|png|webp)$/i.test(candidate)) return false;
+  const root = path.resolve(coverDir());
+  const resolved = path.resolve(candidate);
+  return (
+    resolved.startsWith(root + path.sep) &&
+    fs.existsSync(resolved) &&
+    fs.statSync(resolved).isFile()
+  );
+};
+
+const coverUrlForPath = coverPath => {
+  if (!isLocalCoverPath(coverPath)) {
+    const token = ensureDefaultCover();
+    return token ? `${SCHEME}://cover/${token}` : '';
+  }
+  const cached = coverTokenByPath.get(coverPath);
   if (cached) return `${SCHEME}://cover/${cached}`;
-  const token = ensureDefaultCover();
-  return token ? `${SCHEME}://cover/${token}` : '';
+  const ext = path.extname(coverPath).slice(1).toLowerCase();
+  const token = crypto.randomUUID();
+  coverTokens.set(token, {
+    path: coverPath,
+    mime:
+      ext === 'png'
+        ? 'image/png'
+        : ext === 'webp'
+        ? 'image/webp'
+        : 'image/jpeg',
+  });
+  coverTokenByPath.set(coverPath, token);
+  return `${SCHEME}://cover/${token}`;
 };
 
 const audioUrlFor = (audioPath, ext) => {
@@ -157,11 +202,13 @@ const parseLocalFile = async inputPath => {
   const artist = (common.artist || '未知艺术家').trim();
   const album = (common.album || '未知专辑').trim();
   const picture = common.picture?.[0];
-  const coverUrl = coverUrlFor(picture, realPath);
+  const trackId = hashPath(realPath);
+  const coverPath = await saveCover(trackId, picture);
+  const coverUrl = coverUrlForPath(coverPath);
   const localUrl = audioUrlFor(realPath, ext);
 
   return {
-    id: hashPath(realPath),
+    id: trackId,
     source: 'local',
     localPath: realPath,
     localUrl,
@@ -169,6 +216,7 @@ const parseLocalFile = async inputPath => {
     name: title,
     ar: [{ id: 0, name: artist }],
     al: { id: 0, name: album, picUrl: coverUrl },
+    coverPath,
     dt: Math.round(duration * 1000),
     fee: 0,
     noCopyrightRcmd: null,
@@ -201,6 +249,91 @@ const parsePaths = async paths => {
     }
   }
   return tracks;
+};
+
+const SCAN_LIMIT = 5000;
+const SKIP_DIRS = new Set([
+  'node_modules',
+  '.git',
+  '.svn',
+  '$RECYCLE.BIN',
+  'System Volume Information',
+]);
+
+const collectAudioFiles = async (root, files) => {
+  const entries = await fs.promises
+    .readdir(root, { withFileTypes: true })
+    .catch(() => []);
+  for (const entry of entries) {
+    if (files.length >= SCAN_LIMIT) return;
+    if (entry.name.startsWith('.') || SKIP_DIRS.has(entry.name)) continue;
+    const fullPath = path.join(root, entry.name);
+    if (entry.isDirectory()) {
+      await collectAudioFiles(fullPath, files);
+      continue;
+    }
+    if (!entry.isFile()) continue;
+    const ext = path.extname(entry.name).slice(1).toLowerCase();
+    if (AUDIO_EXTENSIONS.includes(ext)) files.push(fullPath);
+  }
+};
+
+const scanFolders = async (folders, onProgress = () => {}) => {
+  const roots = [];
+  for (const folder of [...new Set(folders || [])]) {
+    if (typeof folder !== 'string') continue;
+    try {
+      const real = await fs.promises.realpath(folder);
+      const stat = await fs.promises.stat(real);
+      if (stat.isDirectory()) roots.push(real);
+    } catch (error) {
+      console.debug('[localMusic] invalid folder', folder, error?.message);
+    }
+  }
+
+  const seen = new Set();
+  const tracks = [];
+  for (const root of roots) {
+    const files = [];
+    await collectAudioFiles(root, files);
+    files.sort((a, b) => a.localeCompare(b));
+    for (let index = 0; index < files.length; index += 1) {
+      const filePath = files[index];
+      try {
+        const track = await parseLocalFile(filePath);
+        if (!seen.has(track.localPath)) {
+          seen.add(track.localPath);
+          track.folder = root;
+          track.relativeDir = path.relative(root, path.dirname(filePath)) || '';
+          tracks.push(track);
+        }
+      } catch (error) {
+        console.debug('[localMusic] scan skip', filePath, error?.message);
+      }
+      if (index % 10 === 0 || index === files.length - 1) {
+        onProgress({ folder: root, scanned: index + 1, total: files.length });
+        await new Promise(resolve => setImmediate(resolve));
+      }
+    }
+  }
+  return tracks;
+};
+
+const tokenizePaths = entries => {
+  return (entries || []).map(entry => {
+    const localPath = entry?.localPath;
+    if (!isAudioPath(localPath)) {
+      return { localPath, missing: true };
+    }
+    knownPaths.add(localPath);
+    const ext = path.extname(localPath).slice(1).toLowerCase();
+    return {
+      localPath,
+      localUrl: audioUrlFor(localPath, ext),
+      coverUrl: coverUrlForPath(entry.coverPath),
+      coverPath: entry.coverPath || null,
+    };
+  });
 };
 
 const readLocalLyrics = async localPath => {
@@ -348,6 +481,27 @@ export function initLocalMusic() {
   });
 
   ipcMain.handle('local:parse-paths', (event, paths) => parsePaths(paths));
+  ipcMain.handle('local:tokenize-paths', (event, entries) =>
+    tokenizePaths(entries)
+  );
+  ipcMain.handle('local:choose-folders', async event => {
+    const parent = BrowserWindow.fromWebContents(event.sender);
+    const options = {
+      title: '选择本地音乐文件夹',
+      properties: ['openDirectory', 'multiSelections'],
+    };
+    const result = parent
+      ? await dialog.showOpenDialog(parent, options)
+      : await dialog.showOpenDialog(options);
+    return result.canceled ? [] : result.filePaths;
+  });
+  ipcMain.handle('local:scan-folders', async (event, folders) => {
+    return scanFolders(folders, progress => {
+      if (!event.sender.isDestroyed()) {
+        event.sender.send('local:scan-progress', progress);
+      }
+    });
+  });
   ipcMain.handle('local:get-lyrics', (event, localPath) =>
     readLocalLyrics(localPath)
   );

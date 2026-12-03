@@ -74,6 +74,9 @@ const INVOKE_CHANNELS = [
   // 本地音乐（M6-A）
   'local:open-files',
   'local:parse-paths',
+  'local:tokenize-paths',
+  'local:choose-folders',
+  'local:scan-folders',
   'local:get-lyrics',
   'local:claim-pending',
 ];
@@ -109,6 +112,8 @@ const RECEIVE_CHANNELS = [
   'desktop-lyrics:settings',
   // 主窗口接收文件关联启动/二次实例的本地文件
   'local:open-paths',
+  // 本地文件夹扫描进度
+  'local:scan-progress',
 ];
 
 const warn = (kind, channel) => {

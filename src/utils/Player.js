@@ -12,8 +12,8 @@ import {
   getTrackSource,
   hasCachedTrackSource,
   prefetchCover,
+  upsertLocalTracks,
 } from '@/utils/db';
-import { rememberLocalTracks } from '@/utils/localLibrary';
 import { loadLyrics } from '@/lyrics';
 import requestScheduler, { isAbortError } from '@/net/requestScheduler';
 import { isCreateMpris, isCreateTray } from '@/utils/platform';
@@ -564,7 +564,7 @@ export default class {
       }
     }
     if (!list.length) return false;
-    rememberLocalTracks(list);
+    upsertLocalTracks(list).catch(() => {});
     const index = Math.min(
       Math.max(0, Number(startIndex) || 0),
       Math.max(0, list.length - 1)

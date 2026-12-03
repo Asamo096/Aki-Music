@@ -131,23 +131,88 @@
 
       <div v-show="currentTab === 'local'" class="local-music-panel">
         <div class="local-music-actions">
-          <button class="tab-button" @click="openLocalFiles">
-            <svg-icon icon-class="plus" />{{ $t('library.openLocalFiles') }}
+          <button
+            class="tab-button"
+            :disabled="localScanning"
+            @click="addLocalFolders"
+          >
+            <svg-icon icon-class="plus" />{{ $t('library.localAddFolder') }}
           </button>
+          <button
+            v-if="localFolders.length"
+            class="tab-button"
+            :disabled="localScanning"
+            @click="rescanLocalFolders"
+          >
+            {{ $t('library.localRescan') }}
+          </button>
+          <input
+            v-model="localQuery"
+            class="local-music-search"
+            type="search"
+            :placeholder="$t('library.localSearch')"
+          />
+          <select v-model="localFolderFilter" class="local-music-select">
+            <option value="">{{ $t('library.localAllFolders') }}</option>
+            <option
+              v-for="folder in localFolders"
+              :key="folder.path"
+              :value="folder.path"
+            >
+              {{ localFolderLabel(folder.path) }}
+            </option>
+          </select>
+          <select v-model="localGroup" class="local-music-select">
+            <option value="tracks">
+              {{ $t('library.localGroupTracks') }}
+            </option>
+            <option value="albums">
+              {{ $t('library.localGroupAlbums') }}
+            </option>
+            <option value="artists">
+              {{ $t('library.localGroupArtists') }}
+            </option>
+            <option value="folders">
+              {{ $t('library.localGroupFolders') }}
+            </option>
+          </select>
           <span class="local-music-count">
-            {{ localTracks.length }} {{ $t('common.songs') }}
+            {{ localFilteredTracks.length }} / {{ localTracks.length }}
+            {{ $t('common.songs') }}
           </span>
         </div>
-        <TrackList
-          v-if="localTracks.length"
-          :tracks="localTracks"
-          :column-number="1"
-          type="local"
-          dbclick-track-func="playLocalTracks"
-          @play-local-track="playLocalTrack"
-        />
-        <div v-else class="local-music-empty">
-          {{ $t('library.localEmpty') }}
+        <div v-if="localScanning" class="local-music-scan">
+          {{
+            $t('library.localScanning', {
+              folder: localFolderLabel(localScanProgress?.folder),
+              scanned: localScanProgress?.scanned || 0,
+              total: localScanProgress?.total || 0,
+            })
+          }}
+        </div>
+        <div
+          v-for="section in localSections"
+          :key="section.key"
+          class="local-music-section"
+        >
+          <h3 v-if="section.title" class="local-music-section-title">
+            {{ section.title }}
+            <span>{{ section.count }}</span>
+          </h3>
+          <TrackList
+            :tracks="section.tracks"
+            :column-number="1"
+            type="local"
+            dbclick-track-func="playLocalTracks"
+            @play-local-track="playLocalTrack"
+          />
+        </div>
+        <div v-if="!localSections.length" class="local-music-empty">
+          {{
+            localTracks.length
+              ? $t('library.localNoMatch')
+              : $t('library.localEmpty')
+          }}
         </div>
       </div>
 
@@ -257,11 +322,15 @@ import CoverRow from '@/components/CoverRow.vue';
 import SvgIcon from '@/components/SvgIcon.vue';
 import MvRow from '@/components/MvRow.vue';
 import { ipcRenderer as electronIpcRenderer } from '@/utils/electronBridge';
+import { readLocalLibrary } from '@/utils/localLibrary';
 import {
-  readLocalLibrary,
-  rememberLocalTracks,
-  removeLocalTrack,
-} from '@/utils/localLibrary';
+  addLocalFolder,
+  getLocalFolders,
+  getLocalTracks,
+  removeLocalTracksByPaths,
+  replaceLocalTracksForFolder,
+  upsertLocalTracks,
+} from '@/utils/db';
 
 /**
  * Pick the lyric part from a string formed in `[timecode] lyric`.
@@ -283,7 +352,13 @@ export default {
       lyric: undefined,
       currentTab: 'playlists',
       playHistoryMode: 'week',
+      localFolders: [],
       localTracks: [],
+      localQuery: '',
+      localFolderFilter: '',
+      localGroup: 'tracks',
+      localScanning: false,
+      localScanProgress: null,
     };
   },
   computed: {
@@ -336,6 +411,57 @@ export default {
       }
       return [];
     },
+    localFilteredTracks() {
+      const query = this.localQuery.trim().toLowerCase();
+      return this.localTracks.filter(track => {
+        if (this.localFolderFilter && track.folder !== this.localFolderFilter) {
+          return false;
+        }
+        if (!query) return true;
+        const haystack = [
+          track.name,
+          track.ar?.[0]?.name,
+          track.al?.name,
+          track.relativeDir,
+          this.localFolderLabel(track.folder),
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        return haystack.includes(query);
+      });
+    },
+    localSections() {
+      const tracks = this.localFilteredTracks;
+      if (this.localGroup === 'tracks') {
+        return tracks.length
+          ? [{ key: 'all', title: '', count: tracks.length, tracks }]
+          : [];
+      }
+      const groups = new Map();
+      for (const track of tracks) {
+        let title = '';
+        if (this.localGroup === 'albums') {
+          title = track.al?.name || '未知专辑';
+        } else if (this.localGroup === 'artists') {
+          title = track.ar?.[0]?.name || '未知艺术家';
+        } else {
+          title = track.folder
+            ? this.localFolderLabel(track.folder)
+            : '单独打开的文件';
+        }
+        if (!groups.has(title)) groups.set(title, []);
+        groups.get(title).push(track);
+      }
+      return [...groups.entries()]
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([title, list]) => ({
+          key: `${this.localGroup}:${title}`,
+          title,
+          count: list.length,
+          tracks: list,
+        }));
+    },
   },
   created() {
     setTimeout(() => {
@@ -343,6 +469,11 @@ export default {
     }, 1000);
     this.loadData();
     this.loadLocalLibrary();
+    if (electronIpcRenderer) {
+      electronIpcRenderer.on('local:scan-progress', (_event, progress) => {
+        this.localScanProgress = progress;
+      });
+    }
   },
   activated() {
     this.$parent.$refs.scrollbar.restorePosition();
@@ -436,24 +567,92 @@ export default {
       this.updateData({ key: 'libraryPlaylistFilter', value: type });
       window.scrollTo({ top: 375, behavior: 'smooth' });
     },
+    localFolderLabel(folder) {
+      if (!folder) return '单独打开的文件';
+      const index = Math.max(folder.lastIndexOf('\\'), folder.lastIndexOf('/'));
+      return String(folder).slice(index + 1) || folder;
+    },
+    async hydrateLocalTracks(tracks) {
+      if (!electronIpcRenderer) return tracks;
+      const tokens = await electronIpcRenderer.invoke(
+        'local:tokenize-paths',
+        tracks.map(track => ({
+          localPath: track.localPath,
+          coverPath: track.coverPath,
+        }))
+      );
+      const byPath = new Map(
+        (tokens || []).map(token => [token.localPath, token])
+      );
+      return tracks.map(track => {
+        const token = byPath.get(track.localPath);
+        if (!token || token.missing) {
+          return { ...track, localUrl: null, missing: true };
+        }
+        return {
+          ...track,
+          localUrl: token.localUrl,
+          al: { ...track.al, picUrl: token.coverUrl },
+          missing: false,
+        };
+      });
+    },
     async loadLocalLibrary() {
-      const stored = readLocalLibrary();
-      this.localTracks = stored;
-      if (!stored.length || !electronIpcRenderer) return;
       try {
-        const fresh = await electronIpcRenderer.invoke(
-          'local:parse-paths',
-          stored.map(track => track.localPath)
-        );
-        const byPath = new Map(
-          (fresh || []).map(track => [track.localPath, track])
-        );
-        // 保留缺失文件条目：用户双击时再明确提示并移除
-        this.localTracks = stored.map(
-          track => byPath.get(track.localPath) || track
-        );
+        let tracks = await getLocalTracks();
+        // 兼容 M6-A 的 localStorage 列表：迁移一次后清掉
+        if (!tracks.length) {
+          const legacy = readLocalLibrary();
+          if (legacy.length) {
+            await upsertLocalTracks(legacy);
+            localStorage.removeItem('aki-local-library');
+            tracks = await getLocalTracks();
+          }
+        }
+        this.localFolders = await getLocalFolders();
+        this.localTracks = await this.hydrateLocalTracks(tracks);
       } catch (error) {
-        // 文件已移动/删除时保留旧列表，不阻断页面
+        console.debug('[library] load local tracks failed', error);
+      }
+    },
+    async addLocalFolders() {
+      if (!electronIpcRenderer || this.localScanning) return;
+      try {
+        const folders = await electronIpcRenderer.invoke(
+          'local:choose-folders'
+        );
+        if (!folders?.length) return;
+        for (const folder of folders) {
+          await addLocalFolder(folder);
+          await this.scanLocalFolder(folder);
+        }
+        await this.loadLocalLibrary();
+      } catch (error) {
+        this.showToast('添加本地音乐文件夹失败');
+      }
+    },
+    async scanLocalFolder(folder) {
+      this.localScanning = true;
+      this.localScanProgress = { folder, scanned: 0, total: 0 };
+      try {
+        const tracks = await electronIpcRenderer.invoke('local:scan-folders', [
+          folder,
+        ]);
+        await replaceLocalTracksForFolder(folder, tracks || []);
+      } finally {
+        this.localScanning = false;
+      }
+    },
+    async rescanLocalFolders() {
+      if (!electronIpcRenderer || this.localScanning) return;
+      try {
+        for (const folder of this.localFolders) {
+          await this.scanLocalFolder(folder.path);
+        }
+        await this.loadLocalLibrary();
+        this.showToast('本地音乐扫描完成');
+      } catch (error) {
+        this.showToast('扫描本地音乐失败');
       }
     },
     async openLocalFiles() {
@@ -461,8 +660,8 @@ export default {
       try {
         const tracks = await electronIpcRenderer.invoke('local:open-files');
         if (!tracks?.length) return;
-        this.localTracks = tracks;
-        rememberLocalTracks(tracks);
+        await upsertLocalTracks(tracks);
+        await this.loadLocalLibrary();
         await this.$store.state.player.playLocalTracks(tracks);
       } catch (error) {
         this.showToast('打开本地文件失败');
@@ -476,25 +675,38 @@ export default {
         return;
       }
       try {
-        const paths = tracks.map(track => track.localPath);
-        const fresh = await electronIpcRenderer.invoke(
-          'local:parse-paths',
-          paths
+        const tokens = await electronIpcRenderer.invoke(
+          'local:tokenize-paths',
+          tracks.map(track => ({
+            localPath: track.localPath,
+            coverPath: track.coverPath,
+          }))
         );
-        const freshPaths = new Set((fresh || []).map(track => track.localPath));
-        if (!freshPaths.has(target.localPath)) {
-          this.localTracks = removeLocalTrack(target.localPath);
+        const byPath = new Map(
+          (tokens || []).map(token => [token.localPath, token])
+        );
+        const missing = (tokens || [])
+          .filter(token => token.missing)
+          .map(token => token.localPath);
+        if (missing.length) {
+          await removeLocalTracksByPaths(missing);
+        }
+        const fresh = tracks
+          .map(track => {
+            const token = byPath.get(track.localPath);
+            if (!token || token.missing) return null;
+            return {
+              ...track,
+              localUrl: token.localUrl,
+              al: { ...track.al, picUrl: token.coverUrl },
+            };
+          })
+          .filter(Boolean);
+        if (!byPath.get(target.localPath)?.localUrl) {
+          await this.loadLocalLibrary();
           this.showToast('本地文件不存在，已从本地音乐中移除');
           return;
         }
-        // 顺手清理同一列表里其它已缺失文件
-        for (const track of this.localTracks) {
-          if (!freshPaths.has(track.localPath)) {
-            removeLocalTrack(track.localPath);
-          }
-        }
-        this.localTracks = fresh;
-        rememberLocalTracks(fresh);
         const nextIndex = fresh.findIndex(
           track => track.localPath === target.localPath
         );
@@ -502,6 +714,7 @@ export default {
           fresh,
           nextIndex < 0 ? 0 : nextIndex
         );
+        if (missing.length) await this.loadLocalLibrary();
       } catch (error) {
         this.showToast('无法读取本地文件');
       }
@@ -738,13 +951,63 @@ button.playHistory-button--selected {
 .local-music-actions {
   display: flex;
   align-items: center;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 10px;
   margin-bottom: 12px;
+}
+
+.local-music-search,
+.local-music-select {
+  height: 34px;
+  border: none;
+  border-radius: 8px;
+  padding: 0 10px;
+  color: var(--color-text);
+  background: var(--color-secondary-bg);
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.local-music-search {
+  width: 200px;
+}
+
+.local-music-select {
+  cursor: pointer;
 }
 
 .local-music-count {
   font-size: 13px;
   opacity: 0.6;
+  margin-left: auto;
+}
+
+.local-music-scan {
+  margin: 8px 0 14px;
+  font-size: 13px;
+  color: var(--color-primary);
+  opacity: 0.8;
+}
+
+.local-music-section {
+  margin-top: 18px;
+}
+
+.local-music-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 700;
+  opacity: 0.86;
+
+  span {
+    font-size: 12px;
+    font-weight: 500;
+    opacity: 0.55;
+  }
 }
 
 .local-music-empty {

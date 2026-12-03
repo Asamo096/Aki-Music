@@ -7,6 +7,12 @@ import { ipcRenderer } from '@/utils/electronBridge';
 // 直接在开源前改名，避免把上游产品名带进用户数据路径。
 const db = new Dexie('akimusic');
 
+db.version(8).stores({
+  // 本地音乐曲库（M6-B）：只存元数据，音频/封面由 localMusic 服务按路径提供
+  localFolders: '&path, addedAt',
+  localTracks: '&id, folder, localPath, artist, album, mtimeMs, name',
+});
+
 db.version(7).stores({
   // 缓存元数据：只存字节数，启动统计缓存大小时不再读 1GB 级音频 Blob。
   // 旧库首次启动由 repairTrackSourceMeta() 在空闲时逐条补齐。
@@ -425,8 +431,105 @@ export async function countDBSize() {
   return { bytes, length };
 }
 
+/* ── 本地音乐曲库（M6-B） ── */
+
+const cleanLocalTrack = track => ({
+  id: track.id,
+  source: 'local',
+  localPath: track.localPath,
+  localFormat: track.localFormat,
+  name: track.name,
+  ar: track.ar || [{ id: 0, name: '未知艺术家' }],
+  al: {
+    id: 0,
+    name: track.al?.name || '未知专辑',
+    // token 不持久化；读取时重新注册
+    picUrl: '',
+  },
+  coverPath: track.coverPath || null,
+  dt: track.dt || 0,
+  folder: track.folder || '',
+  relativeDir: track.relativeDir || '',
+  mtimeMs: track.mtimeMs || 0,
+  size: track.size || 0,
+  addedAt: track.addedAt || Date.now(),
+});
+
+export function getLocalFolders() {
+  return db.localFolders.orderBy('addedAt').toArray();
+}
+
+export function addLocalFolder(folderPath) {
+  return db.localFolders.put({
+    path: folderPath,
+    addedAt: Date.now(),
+  });
+}
+
+export async function removeLocalFolder(folderPath) {
+  await db.transaction('rw', db.localFolders, db.localTracks, async () => {
+    await db.localFolders.delete(folderPath);
+    await db.localTracks.where('folder').equals(folderPath).delete();
+  });
+}
+
+export function getLocalTracks() {
+  return db.localTracks
+    .toArray()
+    .then(tracks =>
+      tracks.sort(
+        (a, b) =>
+          String(a.folder).localeCompare(String(b.folder)) ||
+          String(a.relativeDir).localeCompare(String(b.relativeDir)) ||
+          String(a.name).localeCompare(String(b.name))
+      )
+    );
+}
+
+/** 用一次完整扫描结果替换某个文件夹下的曲目（不影响“打开过的文件”） */
+export function replaceLocalTracksForFolder(folderPath, tracks) {
+  const rows = tracks.map(track =>
+    cleanLocalTrack({ ...track, folder: folderPath })
+  );
+  return db.transaction('rw', db.localTracks, async () => {
+    await db.localTracks.where('folder').equals(folderPath).delete();
+    if (rows.length) await db.localTracks.bulkPut(rows);
+    return rows.length;
+  });
+}
+
+/** 打开/拖拽的单个文件也进入曲库，但 folder 为空 */
+export function upsertLocalTracks(tracks) {
+  const rows = (tracks || [])
+    .filter(track => track?.id && track.localPath)
+    .map(cleanLocalTrack);
+  return rows.length ? db.localTracks.bulkPut(rows) : Promise.resolve();
+}
+
+export async function removeLocalTracksByPaths(paths) {
+  const unique = [...new Set((paths || []).filter(Boolean))];
+  if (!unique.length) return 0;
+  return db.localTracks.where('localPath').anyOf(unique).delete();
+}
+
+export async function clearLocalLibrary() {
+  await db.transaction('rw', db.localFolders, db.localTracks, async () => {
+    await db.localFolders.clear();
+    await db.localTracks.clear();
+  });
+}
+
 export function clearDB() {
-  const tasks = db.tables.map(table => table.clear());
+  // “清空歌曲缓存”只清缓存类表，本地曲库/自定义字体是用户资产，不能一起删。
+  const cacheTables = [
+    'trackSources',
+    'trackSourceMeta',
+    'trackDetail',
+    'lyric',
+    'album',
+    'lyricCache',
+  ];
+  const tasks = cacheTables.map(name => db.table(name).clear());
   if (ipcRenderer) {
     tasks.push(ipcRenderer.invoke('cache:clear').catch(() => {}));
   }
