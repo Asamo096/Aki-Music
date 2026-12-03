@@ -1,3 +1,4 @@
+import Vue from 'vue';
 import shortcuts from '@/utils/shortcuts';
 import cloneDeep from 'lodash/cloneDeep';
 
@@ -24,7 +25,9 @@ export default {
     state.settings[key] = value;
   },
   updateData(state, { key, value }) {
-    state.data[key] = value;
+    // data 来自 localStorage，新增的键（如 libraryPlaylistFilter）必须用
+    // Vue.set，否则 Vue 2 不会建立响应式依赖，界面看起来"点了没反应"。
+    Vue.set(state.data, key, value);
   },
   togglePlaylistCategory(state, name) {
     const index = state.settings.enabledPlaylistCategories.findIndex(

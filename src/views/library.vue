@@ -575,7 +575,7 @@ export default {
     },
     changePlaylistFilter(type) {
       this.updateData({ key: 'libraryPlaylistFilter', value: type });
-      window.scrollTo({ top: 375, behavior: 'smooth' });
+      this.$parent.$refs.main.scrollTo({ top: 375, behavior: 'smooth' });
     },
     localFolderLabel(folder) {
       if (!folder) return this.$t('library.localLooseFiles');
