@@ -69,6 +69,7 @@
         :highlight-playing-track="highlightPlayingTrack"
         @dblclick.native="playThisList(track.id || track.songId)"
         @click.right.native="openMenu($event, track, index)"
+        @remove-local="onRemoveLocal"
       />
     </div>
   </div>
@@ -196,6 +197,9 @@ export default {
         al: { picUrl: '' },
       };
       this.rightClickedTrackIndex = -1;
+    },
+    onRemoveLocal(track) {
+      this.$emit('remove-local-track', track);
     },
     playThisList(trackID) {
       if (this.dbclickTrackFunc === 'default') {

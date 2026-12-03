@@ -67,8 +67,8 @@
       <div></div>
     </div>
 
-    <div v-if="showLikeButton" class="actions">
-      <button @click="likeThisSong">
+    <div v-if="showLikeButton || type === 'local'" class="actions">
+      <button v-if="showLikeButton" @click="likeThisSong">
         <svg-icon
           icon-class="heart"
           :style="{
@@ -76,6 +76,14 @@
           }"
         ></svg-icon>
         <svg-icon v-show="isLiked" icon-class="heart-solid"></svg-icon>
+      </button>
+      <button
+        v-if="type === 'local'"
+        class="remove-local"
+        :title="$t('library.localRemoveTrack')"
+        @click.stop="$emit('remove-local', track)"
+      >
+        <svg-icon icon-class="x"></svg-icon>
       </button>
     </div>
     <div v-if="showTrackTime" class="time">
@@ -197,7 +205,11 @@ export default {
         : true;
     },
     showLikeButton() {
-      return this.type !== 'tracklist' && this.type !== 'cloudDisk';
+      return (
+        this.type !== 'tracklist' &&
+        this.type !== 'cloudDisk' &&
+        this.type !== 'local'
+      );
     },
     showOrderNumber() {
       return this.type === 'album';
@@ -421,6 +433,21 @@ button {
   width: 80px;
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+
+  .remove-local {
+    opacity: 0.35;
+    .svg-icon {
+      color: var(--color-text);
+    }
+    &:hover {
+      opacity: 1;
+      .svg-icon {
+        color: #e5484d;
+      }
+    }
+  }
 }
 
 .track.playing {

@@ -31,6 +31,7 @@ export default {
     localGroupArtists: '按艺术家',
     localGroupFolders: '按文件夹',
     localRemoveFolder: '移除当前文件夹',
+    localRemoveTrack: '从本地音乐移除',
     localScanning: '正在扫描 {folder}：{scanned}/{total}',
     localNoMatch: '没有匹配的本地音乐',
     sLibrary: '的音乐库',

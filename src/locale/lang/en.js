@@ -34,6 +34,7 @@ export default {
     localGroupArtists: 'By artist',
     localGroupFolders: 'By folder',
     localRemoveFolder: 'Remove Current Folder',
+    localRemoveTrack: 'Remove from local music',
     localScanning: 'Scanning {folder}: {scanned}/{total}',
     localNoMatch: 'No matching local music',
     sLibrary: "'s Library",

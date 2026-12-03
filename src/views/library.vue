@@ -213,6 +213,7 @@
             type="local"
             dbclick-track-func="playLocalTracks"
             @play-local-track="playLocalTrack"
+            @remove-local-track="removeLocalTrack"
           />
         </div>
         <div v-if="!localSections.length" class="local-music-empty">
@@ -695,6 +696,12 @@ ${folder}`)
       } catch (error) {
         this.showToast('打开本地文件失败');
       }
+    },
+    async removeLocalTrack(track) {
+      if (!track?.localPath) return;
+      await removeLocalTracksByPaths([track.localPath]);
+      await this.loadLocalLibrary();
+      this.showToast('已从本地音乐移除');
     },
     async playLocalTrack({ tracks, index }) {
       const target = tracks?.[index];
