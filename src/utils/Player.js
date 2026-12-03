@@ -105,6 +105,8 @@ export default class {
 
     /** 本地曲目：id -> 元数据（M6-A，打开文件时建立） */
     this._localTracks = new Map();
+    /** 本地队列路径（跨重启恢复 token 用，保存在 localStorage） */
+    this._localQueuePaths = [];
     /** 当前播放请求序号/预取状态：异步结果回来时用于丢弃过期请求 */
     this._replaceSeq = 0;
     this._prefetchingTrack = null;
@@ -233,18 +235,9 @@ export default class {
     this._loadSelfFromLocalStorage();
     this._howler?.volume(this.volume);
 
-    // 本地文件的 token 只在本进程有效；重启后不恢复本地队列，
-    // 避免用失效的 aki-local URL 去恢复播放。
     if (this._currentTrack?.source === 'local') {
-      this._enabled = false;
-      this._playing = false;
-      this._currentTrack = { id: 0 };
-      this._list = [];
-      this._current = 0;
-      this._playlistSource = { type: 'album', id: 123 };
-    }
-
-    if (this._enabled) {
+      this._restoreLocalQueue();
+    } else if (this._enabled) {
       // 恢复当前播放歌曲
       this._replaceCurrentTrack(this.currentTrackID, false).then(() => {
         this._howler?.seek(localStorage.getItem('playerCurrentTrackTime') ?? 0);
@@ -266,6 +259,53 @@ export default class {
         return this._personalFMTrack;
       });
     }
+  }
+  _resetLocalPlayback() {
+    this._enabled = false;
+    this._playing = false;
+    this._currentTrack = { id: 0 };
+    this._list = [];
+    this._current = 0;
+    this._playNextList = [];
+    this._localTracks = new Map();
+    this._localQueuePaths = [];
+    this._playlistSource = { type: 'album', id: 123 };
+  }
+  _restoreLocalQueue() {
+    const paths = Array.isArray(this._localQueuePaths)
+      ? this._localQueuePaths.filter(Boolean)
+      : [];
+    const savedTime = Number(
+      localStorage.getItem('playerCurrentTrackTime') || 0
+    );
+    if (!this._enabled || !ipcRenderer || !paths.length) {
+      this._resetLocalPlayback();
+      return;
+    }
+    const savedTrackID = this.currentTrackID;
+    ipcRenderer
+      .invoke('local:parse-paths', paths)
+      .then(async tracks => {
+        if (!tracks?.length) {
+          this._resetLocalPlayback();
+          return;
+        }
+        this._localTracks = new Map(tracks.map(track => [track.id, track]));
+        this._list = tracks.map(track => track.id);
+        const savedIndex = tracks.findIndex(track => track.id === savedTrackID);
+        this._current = savedIndex < 0 ? 0 : savedIndex;
+        this._shuffledList = [];
+        this._shuffledCurrent = 0;
+        this._playlistSource = { type: 'local', id: 0 };
+        const targetID = tracks[this._current]?.id || tracks[0].id;
+        await this._replaceCurrentTrack(targetID, false);
+        if (savedTime > 0) this._howler?.seek(savedTime);
+        this._initMediaSession();
+      })
+      .catch(error => {
+        console.debug('[Player] restore local queue failed', error);
+        this._resetLocalPlayback();
+      });
   }
   _setPlaying(isPlaying) {
     this._playing = isPlaying;
@@ -570,6 +610,7 @@ export default class {
       Math.max(0, list.length - 1)
     );
     this._localTracks = new Map(list.map(track => [track.id, track]));
+    this._localQueuePaths = list.map(track => track.localPath);
     this._isPersonalFM = false;
     this._playlistSource = { type: 'local', id: 0 };
     this._playNextList = [];
@@ -598,6 +639,9 @@ export default class {
   ) {
     // 新的一次切歌开始：中止上一次的详情/音源请求，避免旧结果晚到覆盖新歌。
     const seq = ++this._replaceSeq;
+    if (!(typeof id === 'string' && id.startsWith('local:'))) {
+      this._localQueuePaths = [];
+    }
     requestScheduler.cancelGroup('playback');
     this._cancelPrefetch();
     if (autoplay && this._currentTrack.name) {

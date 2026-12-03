@@ -33,6 +33,7 @@ export default {
     localGroupAlbums: 'Albüme göre',
     localGroupArtists: 'Sanatçıya göre',
     localGroupFolders: 'Klasöre göre',
+    localRemoveFolder: 'Geçerli Klasörü Kaldır',
     localScanning: '{folder} taranıyor: {scanned}/{total}',
     localNoMatch: 'Eşleşen yerel müzik yok',
     sLibrary: "'in Kütüphanesi",

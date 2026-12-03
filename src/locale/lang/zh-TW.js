@@ -30,6 +30,7 @@ export default {
     localGroupAlbums: '依專輯',
     localGroupArtists: '依演出者',
     localGroupFolders: '依資料夾',
+    localRemoveFolder: '移除目前資料夾',
     localScanning: '正在掃描 {folder}：{scanned}/{total}',
     localNoMatch: '沒有符合的本機音樂',
     sLibrary: '的音樂庫',

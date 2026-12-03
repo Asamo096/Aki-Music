@@ -33,6 +33,7 @@ export default {
     localGroupAlbums: 'By album',
     localGroupArtists: 'By artist',
     localGroupFolders: 'By folder',
+    localRemoveFolder: 'Remove Current Folder',
     localScanning: 'Scanning {folder}: {scanned}/{total}',
     localNoMatch: 'No matching local music',
     sLibrary: "'s Library",

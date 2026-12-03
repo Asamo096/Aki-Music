@@ -146,6 +146,14 @@
           >
             {{ $t('library.localRescan') }}
           </button>
+          <button
+            v-if="localFolderFilter"
+            class="tab-button"
+            :disabled="localScanning"
+            @click="removeCurrentLocalFolder"
+          >
+            {{ $t('library.localRemoveFolder') }}
+          </button>
           <input
             v-model="localQuery"
             class="local-music-search"
@@ -327,6 +335,7 @@ import {
   addLocalFolder,
   getLocalFolders,
   getLocalTracks,
+  removeLocalFolder,
   removeLocalTracksByPaths,
   replaceLocalTracksForFolder,
   upsertLocalTracks,
@@ -635,13 +644,33 @@ export default {
       this.localScanning = true;
       this.localScanProgress = { folder, scanned: 0, total: 0 };
       try {
-        const tracks = await electronIpcRenderer.invoke('local:scan-folders', [
-          folder,
-        ]);
+        const existing = await getLocalTracks();
+        const known = {};
+        for (const track of existing) {
+          if (track.folder === folder) known[track.localPath] = track;
+        }
+        const tracks = await electronIpcRenderer.invoke(
+          'local:scan-folders',
+          [folder],
+          known
+        );
         await replaceLocalTracksForFolder(folder, tracks || []);
       } finally {
         this.localScanning = false;
       }
+    },
+    async removeCurrentLocalFolder() {
+      const folder = this.localFolderFilter;
+      if (!folder || this.localScanning) return;
+      if (
+        !confirm(`确定从曲库移除文件夹？
+${folder}`)
+      )
+        return;
+      await removeLocalFolder(folder);
+      this.localFolderFilter = '';
+      await this.loadLocalLibrary();
+      this.showToast('本地文件夹已移除');
     },
     async rescanLocalFolders() {
       if (!electronIpcRenderer || this.localScanning) return;

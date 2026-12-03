@@ -278,7 +278,11 @@ const collectAudioFiles = async (root, files) => {
   }
 };
 
-const scanFolders = async (folders, onProgress = () => {}) => {
+const scanFolders = async (
+  folders,
+  onProgress = () => {},
+  knownByPath = {}
+) => {
   const roots = [];
   for (const folder of [...new Set(folders || [])]) {
     if (typeof folder !== 'string') continue;
@@ -300,11 +304,34 @@ const scanFolders = async (folders, onProgress = () => {}) => {
     for (let index = 0; index < files.length; index += 1) {
       const filePath = files[index];
       try {
-        const track = await parseLocalFile(filePath);
-        if (!seen.has(track.localPath)) {
-          seen.add(track.localPath);
+        const stat = await fs.promises.stat(filePath);
+        const known = knownByPath[filePath];
+        let track = null;
+        if (
+          known &&
+          Math.abs(Number(known.mtimeMs) - stat.mtimeMs) < 1 &&
+          Number(known.size) === stat.size
+        ) {
+          // 增量扫描：文件未变就复用曲库元数据，只重新注册 URL/token
+          const ext = path.extname(filePath).slice(1).toLowerCase();
+          knownPaths.add(filePath);
+          track = {
+            ...known,
+            localUrl: audioUrlFor(filePath, ext),
+            al: {
+              ...known.al,
+              picUrl: coverUrlForPath(known.coverPath),
+            },
+            folder: root,
+            relativeDir: path.relative(root, path.dirname(filePath)) || '',
+          };
+        } else {
+          track = await parseLocalFile(filePath);
           track.folder = root;
           track.relativeDir = path.relative(root, path.dirname(filePath)) || '';
+        }
+        if (!seen.has(track.localPath)) {
+          seen.add(track.localPath);
           tracks.push(track);
         }
       } catch (error) {
@@ -495,12 +522,16 @@ export function initLocalMusic() {
       : await dialog.showOpenDialog(options);
     return result.canceled ? [] : result.filePaths;
   });
-  ipcMain.handle('local:scan-folders', async (event, folders) => {
-    return scanFolders(folders, progress => {
-      if (!event.sender.isDestroyed()) {
-        event.sender.send('local:scan-progress', progress);
-      }
-    });
+  ipcMain.handle('local:scan-folders', async (event, folders, knownByPath) => {
+    return scanFolders(
+      folders,
+      progress => {
+        if (!event.sender.isDestroyed()) {
+          event.sender.send('local:scan-progress', progress);
+        }
+      },
+      knownByPath || {}
+    );
   });
   ipcMain.handle('local:get-lyrics', (event, localPath) =>
     readLocalLyrics(localPath)
