@@ -102,11 +102,7 @@
           二维码登录
         </a>
       </div>
-      <div
-        v-show="mode !== 'qrCode'"
-        class="notice"
-        v-html="isElectron ? $t('login.noticeElectron') : $t('login.notice')"
-      ></div>
+      <div v-show="mode !== 'qrCode'" class="notice">{{ noticeText }}</div>
     </div>
   </div>
 </template>
@@ -147,6 +143,15 @@ export default {
   computed: {
     isElectron() {
       return process.env.IS_ELECTRON;
+    },
+    noticeText() {
+      const key = this.isElectron ? 'login.noticeElectron' : 'login.notice';
+      return this.$t(key)
+        .replace(/<br\s*\/?>/gi, '\n')
+        .split('\n')
+        .map(line => line.trim())
+        .join('\n')
+        .trim();
     },
   },
   created() {
@@ -449,6 +454,7 @@ export default {
   font-size: 12px;
   color: var(--color-text);
   opacity: 0.48;
+  white-space: pre-line;
 }
 
 @keyframes loading {
