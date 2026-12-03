@@ -45,6 +45,7 @@
 <script>
 import { mvDetail, mvUrl, simiMv, likeAMV } from '@/api/mv';
 import { isAccountLoggedIn } from '@/utils/auth';
+import { handleRequestError } from '@/utils/requestErrors';
 import NProgress from 'nprogress';
 import locale from '@/locale';
 import '@/assets/css/plyr.css';
@@ -109,31 +110,39 @@ export default {
   methods: {
     ...mapActions(['showToast']),
     getData(id) {
-      mvDetail(id).then(data => {
-        this.mv = data;
-        let requests = data.data.brs.map(br => {
-          return mvUrl({ id, r: br.br });
-        });
-        Promise.all(requests).then(results => {
-          let sources = results.map(result => {
-            return {
-              src: result.data.url.replace(/^http:/, 'https:'),
-              type: 'video/mp4',
-              size: result.data.r,
+      mvDetail(id)
+        .then(data => {
+          this.mv = data;
+          let requests = data.data.brs.map(br => {
+            return mvUrl({ id, r: br.br });
+          });
+          return Promise.all(requests).then(results => {
+            let sources = results
+              .filter(result => result?.data?.url)
+              .map(result => {
+                return {
+                  src: result.data.url.replace(/^http:/, 'https:'),
+                  type: 'video/mp4',
+                  size: result.data.r,
+                };
+              });
+            this.player.source = {
+              type: 'video',
+              title: this.mv.data.name,
+              sources: sources,
+              poster: this.mv.data.cover?.replace(/^http:/, 'https:'),
             };
           });
-          this.player.source = {
-            type: 'video',
-            title: this.mv.data.name,
-            sources: sources,
-            poster: this.mv.data.cover.replace(/^http:/, 'https:'),
-          };
+        })
+        .catch(handleRequestError('mv.detail'))
+        .finally(() => {
           NProgress.done();
         });
-      });
-      simiMv(id).then(data => {
-        this.simiMvs = data.mvs;
-      });
+      simiMv(id)
+        .then(data => {
+          this.simiMvs = data.mvs;
+        })
+        .catch(handleRequestError('mv.similar'));
     },
     likeMV() {
       if (!isAccountLoggedIn()) {
@@ -143,9 +152,11 @@ export default {
       likeAMV({
         mvid: this.mv.data.id,
         t: this.mv.subed ? 0 : 1,
-      }).then(data => {
-        if (data.code === 200) this.mv.subed = !this.mv.subed;
-      });
+      })
+        .then(data => {
+          if (data.code === 200) this.mv.subed = !this.mv.subed;
+        })
+        .catch(handleRequestError('mv.like'));
     },
     openMenu(e) {
       this.$refs.mvMenu.openMenu(e);

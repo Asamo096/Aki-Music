@@ -188,6 +188,7 @@ import {
 import { getTrackDetail } from '@/api/track';
 import locale from '@/locale';
 import { isAccountLoggedIn } from '@/utils/auth';
+import { handleRequestError } from '@/utils/requestErrors';
 import NProgress from 'nprogress';
 
 import ButtonTwoTone from '@/components/ButtonTwoTone.vue';
@@ -277,32 +278,44 @@ export default {
       }, 1000);
       this.show = false;
       this.$parent.$refs.main.scrollTo({ top: 0 });
-      getArtist(id).then(data => {
-        this.artist = data.artist;
-        this.setPopularTracks(data.hotSongs);
-        if (next !== undefined) next();
-        NProgress.done();
-        this.show = true;
-      });
-      getArtistAlbum({ id: id, limit: 200 }).then(data => {
-        this.albumsData = data.hotAlbums;
-        this.latestRelease = data.hotAlbums[0];
-      });
-      artistMv({ id }).then(data => {
-        this.mvs = data.mvs;
-        this.hasMoreMV = data.hasMore;
-      });
-      if (isAccountLoggedIn()) {
-        similarArtists(id).then(data => {
-          this.similarArtists = data.artists;
+      getArtist(id)
+        .then(data => {
+          this.artist = data.artist;
+          this.setPopularTracks(data.hotSongs);
+          if (next !== undefined) next();
+        })
+        .catch(handleRequestError('artist.loadData'))
+        .finally(() => {
+          NProgress.done();
+          this.show = true;
         });
+      getArtistAlbum({ id: id, limit: 200 })
+        .then(data => {
+          this.albumsData = data.hotAlbums;
+          this.latestRelease = data.hotAlbums[0];
+        })
+        .catch(handleRequestError('artist.albums'));
+      artistMv({ id })
+        .then(data => {
+          this.mvs = data.mvs;
+          this.hasMoreMV = data.hasMore;
+        })
+        .catch(handleRequestError('artist.mvs'));
+      if (isAccountLoggedIn()) {
+        similarArtists(id)
+          .then(data => {
+            this.similarArtists = data.artists;
+          })
+          .catch(handleRequestError('artist.similar'));
       }
     },
     setPopularTracks(hotSongs) {
       const trackIDs = hotSongs.map(t => t.id);
-      getTrackDetail(trackIDs.join(',')).then(data => {
-        this.popularTracks = data.songs;
-      });
+      getTrackDetail(trackIDs.join(','))
+        .then(data => {
+          this.popularTracks = data.songs;
+        })
+        .catch(handleRequestError('artist.trackDetail'));
     },
     goToAlbum(id) {
       this.$router.push({
@@ -330,9 +343,11 @@ export default {
       followAArtist({
         id: this.artist.id,
         t: this.artist.followed ? 0 : 1,
-      }).then(data => {
-        if (data.code === 200) this.artist.followed = !this.artist.followed;
-      });
+      })
+        .then(data => {
+          if (data.code === 200) this.artist.followed = !this.artist.followed;
+        })
+        .catch(handleRequestError('artist.follow'));
     },
     scrollTo(div, block = 'center') {
       document.getElementById(div).scrollIntoView({

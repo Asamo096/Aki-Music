@@ -1002,6 +1002,9 @@ export default {
           const color = originColor.darken(0.1).rgb().string();
           const color2 = originColor.lighten(0.28).rotate(-30).rgb().string();
           this.background = `linear-gradient(to top left, ${color}, ${color2})`;
+        })
+        .catch(() => {
+          // 取色失败保留默认背景即可
         });
     },
     hasList() {

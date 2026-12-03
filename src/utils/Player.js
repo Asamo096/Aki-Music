@@ -17,6 +17,7 @@ import {
 import { loadLyrics } from '@/lyrics';
 import requestScheduler, { isAbortError } from '@/net/requestScheduler';
 import { isCreateMpris, isCreateTray } from '@/utils/platform';
+import { handleRequestError } from '@/utils/requestErrors';
 import { PRODUCT_NAME } from '@/config/app';
 import { Howl, Howler } from 'howler';
 import shuffle from 'lodash/shuffle';
@@ -253,11 +254,13 @@ export default class {
       this._personalFMNextTrack.id === 0 ||
       this._personalFMTrack.id === this._personalFMNextTrack.id
     ) {
-      personalFM().then(result => {
-        this._personalFMTrack = result.data[0];
-        this._personalFMNextTrack = result.data[1];
-        return this._personalFMTrack;
-      });
+      personalFM()
+        .then(result => {
+          this._personalFMTrack = result?.data?.[0] ?? { id: 0 };
+          this._personalFMNextTrack = result?.data?.[1] ?? { id: 0 };
+          return this._personalFMTrack;
+        })
+        .catch(handleRequestError('Player.personalFMInit'));
     }
   }
   _resetLocalPlayback() {
@@ -672,7 +675,8 @@ export default class {
       })
       .catch(error => {
         if (isAbortError(error)) return false;
-        throw error;
+        handleRequestError('Player.replaceTrack')(error);
+        return false;
       });
   }
   /**
@@ -721,7 +725,8 @@ export default class {
       })
       .catch(error => {
         if (isAbortError(error)) return false;
-        throw error;
+        handleRequestError('Player.replaceAudio')(error);
+        return false;
       });
   }
   _cancelPrefetch() {
@@ -1178,25 +1183,31 @@ export default class {
     }
   }
   playAlbumByID(id, trackID = 'first') {
-    getAlbum(id).then(data => {
-      let trackIDs = data.songs.map(t => t.id);
-      this.replacePlaylist(trackIDs, id, 'album', trackID);
-    });
+    getAlbum(id)
+      .then(data => {
+        let trackIDs = data.songs.map(t => t.id);
+        this.replacePlaylist(trackIDs, id, 'album', trackID);
+      })
+      .catch(handleRequestError('Player.playAlbum'));
   }
   playPlaylistByID(id, trackID = 'first', noCache = false) {
     console.debug(
       `[debug][Player.js] playPlaylistByID 👉 id:${id} trackID:${trackID} noCache:${noCache}`
     );
-    getPlaylistDetail(id, noCache).then(data => {
-      let trackIDs = data.playlist.trackIds.map(t => t.id);
-      this.replacePlaylist(trackIDs, id, 'playlist', trackID);
-    });
+    getPlaylistDetail(id, noCache)
+      .then(data => {
+        let trackIDs = data.playlist.trackIds.map(t => t.id);
+        this.replacePlaylist(trackIDs, id, 'playlist', trackID);
+      })
+      .catch(handleRequestError('Player.playPlaylist'));
   }
   playArtistByID(id, trackID = 'first') {
-    getArtist(id).then(data => {
-      let trackIDs = data.hotSongs.map(t => t.id);
-      this.replacePlaylist(trackIDs, id, 'artist', trackID);
-    });
+    getArtist(id)
+      .then(data => {
+        let trackIDs = data.hotSongs.map(t => t.id);
+        this.replacePlaylist(trackIDs, id, 'artist', trackID);
+      })
+      .catch(handleRequestError('Player.playArtist'));
   }
   playTrackOnListByID(id, listName = 'default') {
     if (listName === 'default') {
@@ -1205,16 +1216,20 @@ export default class {
     this._replaceCurrentTrack(id);
   }
   playIntelligenceListById(id, trackID = 'first', noCache = false) {
-    getPlaylistDetail(id, noCache).then(data => {
-      const randomId = Math.floor(
-        Math.random() * (data.playlist.trackIds.length + 1)
-      );
-      const songId = data.playlist.trackIds[randomId].id;
-      intelligencePlaylist({ id: songId, pid: id }).then(result => {
-        let trackIDs = result.data.map(t => t.id);
-        this.replacePlaylist(trackIDs, id, 'playlist', trackID);
-      });
-    });
+    getPlaylistDetail(id, noCache)
+      .then(data => {
+        const randomId = Math.floor(
+          Math.random() * (data.playlist.trackIds.length + 1)
+        );
+        const songId = data.playlist.trackIds[randomId].id;
+        intelligencePlaylist({ id: songId, pid: id })
+          .then(result => {
+            let trackIDs = result.data.map(t => t.id);
+            this.replacePlaylist(trackIDs, id, 'playlist', trackID);
+          })
+          .catch(handleRequestError('Player.intelligenceList'));
+      })
+      .catch(handleRequestError('Player.playIntelligenceList'));
   }
   addTrackToPlayNext(trackID, playNow = false) {
     this._playNextList.push(trackID);

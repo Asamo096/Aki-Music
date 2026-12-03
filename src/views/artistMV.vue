@@ -18,6 +18,7 @@
 
 <script>
 import { artistMv, getArtist } from '@/api/artist';
+import { handleRequestError } from '@/utils/requestErrors';
 import NProgress from 'nprogress';
 
 import ButtonTwoTone from '@/components/ButtonTwoTone.vue';
@@ -62,20 +63,24 @@ export default {
       setTimeout(() => {
         if (!this.show) NProgress.start();
       }, 1000);
-      getArtist(this.id).then(data => {
-        this.artist = data.artist;
-      });
+      getArtist(this.id)
+        .then(data => {
+          this.artist = data.artist;
+        })
+        .catch(handleRequestError('artistMv.artist'));
       this.loadMVs();
     },
     loadMVs() {
-      artistMv({ id: this.id, limit: 100, offset: this.mvs.length }).then(
-        data => {
+      artistMv({ id: this.id, limit: 100, offset: this.mvs.length })
+        .then(data => {
           this.mvs.push(...data.mvs);
           this.hasMore = data.hasMore;
+        })
+        .catch(handleRequestError('artistMv.list'))
+        .finally(() => {
           NProgress.done();
           this.show = true;
-        }
-      );
+        });
     },
   },
 };

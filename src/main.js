@@ -11,6 +11,23 @@ import { dailyTask } from '@/utils/common';
 import '@/assets/css/global.scss';
 import NProgress from 'nprogress';
 import '@/assets/css/nprogress.css';
+import { reportRequestError } from '@/utils/requestErrors';
+import { isAbortError } from '@/net/requestScheduler';
+
+// 最后一道兜底：未显式 catch 的 Axios 失败不再以 “Uncaught (in promise)”
+// 形式刷屏；仍会写日志并触发一次节流后的用户提示。非请求异常不拦截，
+// 避免把真正的代码 bug 藏起来。
+window.addEventListener('unhandledrejection', event => {
+  const error = event.reason;
+  if (isAbortError(error)) {
+    event.preventDefault();
+    return;
+  }
+  if (error?.isAxiosError || error?.config) {
+    event.preventDefault();
+    reportRequestError('unhandled', error);
+  }
+});
 
 window.resetApp = () => {
   localStorage.clear();

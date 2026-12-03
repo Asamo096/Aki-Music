@@ -80,6 +80,7 @@ import { mapActions, mapMutations, mapState } from 'vuex';
 import { addOrRemoveTrackFromPlaylist } from '@/api/playlist';
 import { cloudDiskTrackDelete } from '@/api/user';
 import { isAccountLoggedIn } from '@/utils/auth';
+import { handleRequestError } from '@/utils/requestErrors';
 
 import TrackListItem from '@/components/TrackListItem.vue';
 import ContextMenu from '@/components/ContextMenu.vue';
@@ -274,14 +275,16 @@ export default {
           op: 'del',
           pid: this.id,
           tracks: trackID,
-        }).then(data => {
-          this.showToast(
-            data.body.code === 200
-              ? locale.t('toast.removedFromPlaylist')
-              : data.body.message
-          );
-          this.$parent.removeTrack(trackID);
-        });
+        })
+          .then(data => {
+            this.showToast(
+              data.body.code === 200
+                ? locale.t('toast.removedFromPlaylist')
+                : data.body.message
+            );
+            this.$parent.removeTrack(trackID);
+          })
+          .catch(handleRequestError('playlist.removeTrack'));
       }
     },
     copyLink() {
@@ -303,18 +306,20 @@ export default {
     removeTrackFromCloudDisk() {
       if (confirm(`确定要从云盘删除 ${this.rightClickedTrack.songName}？`)) {
         let trackID = this.rightClickedTrack.songId;
-        cloudDiskTrackDelete(trackID).then(data => {
-          this.showToast(
-            data.code === 200 ? '已将此歌曲从云盘删除' : data.message
-          );
-          let newCloudDisk = this.liked.cloudDisk.filter(
-            t => t.songId !== trackID
-          );
-          this.$store.commit('updateLikedXXX', {
-            name: 'cloudDisk',
-            data: newCloudDisk,
-          });
-        });
+        cloudDiskTrackDelete(trackID)
+          .then(data => {
+            this.showToast(
+              data.code === 200 ? '已将此歌曲从云盘删除' : data.message
+            );
+            let newCloudDisk = this.liked.cloudDisk.filter(
+              t => t.songId !== trackID
+            );
+            this.$store.commit('updateLikedXXX', {
+              name: 'cloudDisk',
+              data: newCloudDisk,
+            });
+          })
+          .catch(handleRequestError('cloudDisk.delete'));
       }
     },
   },

@@ -94,6 +94,10 @@ service.interceptors.response.use(
         router.push({ name: 'login' });
       }
     }
+
+    // 显式拒绝：调用方必须决定如何展示/降级，不能让失败请求伪装成
+    // undefined 的“成功响应”（会导致 result.data 之类的 TypeError）。
+    return Promise.reject(error);
   }
 );
 

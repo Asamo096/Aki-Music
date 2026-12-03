@@ -69,6 +69,7 @@ import NProgress from 'nprogress';
 import { topPlaylist, highQualityPlaylist, toplists } from '@/api/playlist';
 import { playlistCategories } from '@/utils/staticData';
 import { getRecommendPlayList } from '@/utils/playList';
+import { handleRequestError } from '@/utils/requestErrors';
 
 import ButtonTwoTone from '@/components/ButtonTwoTone.vue';
 import CoverRow from '@/components/CoverRow.vue';
@@ -116,6 +117,14 @@ export default {
   },
   methods: {
     ...mapMutations(['togglePlaylistCategory']),
+    handleLoadError(scope) {
+      return error => {
+        handleRequestError(scope)(error);
+        this.loadingMore = false;
+        NProgress.done();
+        this.show = true;
+      };
+    },
     loadData() {
       setTimeout(() => {
         if (!this.show) NProgress.start();
@@ -154,34 +163,42 @@ export default {
       return this.getTopPlayList();
     },
     getRecommendPlayList() {
-      getRecommendPlayList(100, true).then(list => {
-        this.playlists = [];
-        this.updatePlaylist(list);
-      });
+      getRecommendPlayList(100, true)
+        .then(list => {
+          this.playlists = [];
+          this.updatePlaylist(list);
+        })
+        .catch(this.handleLoadError('explore.recommend'));
     },
     getHighQualityPlaylist() {
       let playlists = this.playlists;
       let before =
         playlists.length !== 0 ? playlists[playlists.length - 1].updateTime : 0;
-      highQualityPlaylist({ limit: 50, before }).then(data => {
-        this.updatePlaylist(data.playlists);
-        this.hasMore = data.more;
-      });
+      highQualityPlaylist({ limit: 50, before })
+        .then(data => {
+          this.updatePlaylist(data.playlists);
+          this.hasMore = data.more;
+        })
+        .catch(this.handleLoadError('explore.highQuality'));
     },
     getTopLists() {
-      toplists().then(data => {
-        this.playlists = [];
-        this.updatePlaylist(data.list);
-      });
+      toplists()
+        .then(data => {
+          this.playlists = [];
+          this.updatePlaylist(data.list);
+        })
+        .catch(this.handleLoadError('explore.topLists'));
     },
     getTopPlayList() {
       topPlaylist({
         cat: this.activeCategory,
         offset: this.playlists.length,
-      }).then(data => {
-        this.updatePlaylist(data.playlists);
-        this.hasMore = data.more;
-      });
+      })
+        .then(data => {
+          this.updatePlaylist(data.playlists);
+          this.hasMore = data.more;
+        })
+        .catch(this.handleLoadError('explore.topPlaylist'));
     },
     getCatsByBigCat(name) {
       return playlistCategories.filter(c => c.bigCat === name);

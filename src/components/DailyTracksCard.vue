@@ -53,7 +53,7 @@ export default {
       if (!isAccountLoggedIn()) return;
       dailyRecommendTracks()
         .then(result => {
-          this.updateDailyTracks(result.data.dailySongs);
+          this.updateDailyTracks(result?.data?.dailySongs || []);
         })
         .catch(() => {});
     },

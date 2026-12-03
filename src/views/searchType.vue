@@ -42,6 +42,7 @@
 <script>
 import { getTrackDetail } from '@/api/track';
 import { search } from '@/api/others';
+import { handleRequestError } from '@/utils/requestErrors';
 import locale from '@/locale';
 import { camelCase } from 'change-case';
 import NProgress from 'nprogress';
@@ -95,43 +96,50 @@ export default {
         keywords: this.keywords,
         type: typeTable[this.type],
         offset: this.result.length,
-      }).then(result => {
-        result = result.result;
-        this.hasMore = result.hasMore ?? true;
-        switch (this.type) {
-          case 'musicVideos':
-            this.result.push(...result.mvs);
-            if (result.mvCount <= this.result.length) {
-              this.hasMore = false;
-            }
-            break;
-          case 'artists':
-            this.result.push(...result.artists);
-            break;
-          case 'albums':
-            this.result.push(...result.albums);
-            if (result.albumCount <= this.result.length) {
-              this.hasMore = false;
-            }
-            break;
-          case 'tracks':
-            this.result.push(...result.songs);
-            this.getTracksDetail();
-            break;
-          case 'playlists':
-            this.result.push(...result.playlists);
-            break;
-        }
-        NProgress.done();
-        this.show = true;
-      });
+      })
+        .then(response => {
+          const result = response?.result;
+          if (!result) return;
+          this.hasMore = result.hasMore ?? true;
+          switch (this.type) {
+            case 'musicVideos':
+              this.result.push(...(result.mvs || []));
+              if (result.mvCount <= this.result.length) {
+                this.hasMore = false;
+              }
+              break;
+            case 'artists':
+              this.result.push(...(result.artists || []));
+              break;
+            case 'albums':
+              this.result.push(...(result.albums || []));
+              if (result.albumCount <= this.result.length) {
+                this.hasMore = false;
+              }
+              break;
+            case 'tracks':
+              this.result.push(...(result.songs || []));
+              this.getTracksDetail();
+              break;
+            case 'playlists':
+              this.result.push(...(result.playlists || []));
+              break;
+          }
+        })
+        .catch(handleRequestError('searchType.load'))
+        .finally(() => {
+          NProgress.done();
+          this.show = true;
+        });
     },
     getTracksDetail() {
       const trackIDs = this.result.map(t => t.id);
       if (trackIDs.length === 0) return;
-      getTrackDetail(trackIDs.join(',')).then(result => {
-        this.result = result.songs;
-      });
+      getTrackDetail(trackIDs.join(','))
+        .then(result => {
+          this.result = result.songs;
+        })
+        .catch(handleRequestError('searchType.trackDetail'));
     },
   },
 };

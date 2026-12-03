@@ -12,6 +12,7 @@
 
 <script>
 import { authGetSession } from '@/api/lastfm';
+import { handleRequestError } from '@/utils/requestErrors';
 
 export default {
   name: 'LastfmCallback',
@@ -25,17 +26,23 @@ export default {
       this.done = true;
       return;
     }
-    authGetSession(token).then(result => {
-      if (!result.data.session) {
-        this.message = '连接失败，请重试或联系开发者（无Session）';
+    authGetSession(token)
+      .then(result => {
+        if (!result.data.session) {
+          this.message = '连接失败，请重试或联系开发者（无Session）';
+          this.done = true;
+          return;
+        }
+        localStorage.setItem('lastfm', JSON.stringify(result.data.session));
+        this.$store.commit('updateLastfm', result.data.session);
+        this.message = '已成功连接到 Last.fm';
         this.done = true;
-        return;
-      }
-      localStorage.setItem('lastfm', JSON.stringify(result.data.session));
-      this.$store.commit('updateLastfm', result.data.session);
-      this.message = '已成功连接到 Last.fm';
-      this.done = true;
-    });
+      })
+      .catch(error => {
+        handleRequestError('lastfm.callback')(error);
+        this.message = '连接失败，请检查网络后重试';
+        this.done = true;
+      });
   },
   methods: {
     close() {

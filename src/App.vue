@@ -52,6 +52,7 @@ import {
   getPathForFile,
 } from '@/utils/electronBridge';
 import { mapState } from 'vuex';
+import { REQUEST_ERROR_EVENT } from '@/utils/requestErrors';
 
 export default {
   name: 'App',
@@ -69,6 +70,7 @@ export default {
     return {
       isElectron: process.env.IS_ELECTRON, // true || undefined
       userSelectNone: false,
+      lastRequestErrorAt: 0,
     };
   },
   computed: {
@@ -119,12 +121,21 @@ export default {
       }
     }
     window.addEventListener('keydown', this.handleKeydown);
+    window.addEventListener(REQUEST_ERROR_EVENT, this.handleRequestError);
     this.fetchData();
   },
   beforeDestroy() {
     stopLyricsStateBroadcast();
+    window.removeEventListener(REQUEST_ERROR_EVENT, this.handleRequestError);
   },
   methods: {
+    handleRequestError() {
+      // 一个页面并发 5 个请求失败时只提示一次
+      const now = Date.now();
+      if (now - this.lastRequestErrorAt < 4000) return;
+      this.lastRequestErrorAt = now;
+      this.$store.dispatch('showToast', this.$t('toast.networkError'));
+    },
     handleKeydown(e) {
       if (e.code === 'Space') {
         if (e.target.tagName === 'INPUT') return false;

@@ -58,6 +58,7 @@ import NProgress from 'nprogress';
 import { search } from '@/api/others';
 import { userPlaylist } from '@/api/user';
 import { throttle } from '@/utils/common';
+import { handleRequestError } from '@/utils/requestErrors';
 
 import ButtonTwoTone from '@/components/ButtonTwoTone.vue';
 
@@ -80,10 +81,12 @@ export default {
     ...mapMutations(['updateData']),
     search() {
       if (!this.keyword) return;
-      search({ keywords: this.keyword, limit: 9, type: 1002 }).then(data => {
-        this.result = data.result.userprofiles;
-        this.activeUser = this.result[0];
-      });
+      search({ keywords: this.keyword, limit: 9, type: 1002 })
+        .then(data => {
+          this.result = data.result.userprofiles;
+          this.activeUser = this.result[0];
+        })
+        .catch(handleRequestError('login.search'));
     },
     confirm() {
       this.updateData({ key: 'user', value: this.activeUser });
@@ -91,13 +94,15 @@ export default {
       userPlaylist({
         uid: this.activeUser.userId,
         limit: 1,
-      }).then(data => {
-        this.updateData({
-          key: 'likedSongPlaylistID',
-          value: data.playlist[0].id,
-        });
-        this.$router.push({ path: '/library' });
-      });
+      })
+        .then(data => {
+          this.updateData({
+            key: 'likedSongPlaylistID',
+            value: data.playlist[0].id,
+          });
+          this.$router.push({ path: '/library' });
+        })
+        .catch(handleRequestError('login.userPlaylist'));
     },
     throttleSearch: throttle(function () {
       this.search();

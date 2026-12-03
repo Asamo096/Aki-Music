@@ -442,5 +442,6 @@ export default {
     copied: 'Copied',
     copyFailed: 'Copy failed: ',
     needToLogin: 'Need to log into netease account',
+    networkError: 'Network request failed, please try again later',
   },
 };

@@ -16,6 +16,7 @@
 
 <script>
 import { newAlbums } from '@/api/album';
+import { handleRequestError } from '@/utils/requestErrors';
 import NProgress from 'nprogress';
 
 import CoverRow from '@/components/CoverRow.vue';
@@ -33,10 +34,14 @@ export default {
     newAlbums({
       area: 'EA',
       limit: 100,
-    }).then(data => {
-      this.albums = data.albums;
-      NProgress.done();
-    });
+    })
+      .then(data => {
+        this.albums = data.albums;
+      })
+      .catch(handleRequestError('newAlbum.load'))
+      .finally(() => {
+        NProgress.done();
+      });
   },
 };
 </script>

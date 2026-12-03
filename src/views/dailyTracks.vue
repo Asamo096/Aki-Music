@@ -27,6 +27,7 @@
 import { mapMutations, mapState } from 'vuex';
 import NProgress from 'nprogress';
 import { dailyRecommendTracks } from '@/api/playlist';
+import { handleRequestError } from '@/utils/requestErrors';
 
 import ButtonTwoTone from '@/components/ButtonTwoTone.vue';
 import TrackList from '@/components/TrackList.vue';
@@ -59,11 +60,15 @@ export default {
   methods: {
     ...mapMutations(['updateDailyTracks']),
     loadDailyTracks() {
-      dailyRecommendTracks().then(result => {
-        this.updateDailyTracks(result.data.dailySongs);
-        NProgress.done();
-        this.show = true;
-      });
+      dailyRecommendTracks()
+        .then(result => {
+          this.updateDailyTracks(result?.data?.dailySongs || []);
+        })
+        .catch(handleRequestError('dailyTracks.load'))
+        .finally(() => {
+          NProgress.done();
+          this.show = true;
+        });
     },
     playDailyTracks() {
       let trackIDs = this.dailyTracks.map(t => t.id);

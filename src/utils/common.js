@@ -182,13 +182,18 @@ export function dailyTask() {
     (lastDate === undefined || lastDate !== dayjs().date())
   ) {
     console.debug('[debug][common.js] execute dailyTask');
-    refreshCookie().then(() => {
-      console.debug('[debug][common.js] 刷新cookie');
-      store.commit('updateData', {
-        key: 'lastRefreshCookieDate',
-        value: dayjs().date(),
+    refreshCookie()
+      .then(() => {
+        console.debug('[debug][common.js] 刷新cookie');
+        store.commit('updateData', {
+          key: 'lastRefreshCookieDate',
+          value: dayjs().date(),
+        });
+      })
+      .catch(error => {
+        // 后台日常任务失败不打扰用户，下次启动再试
+        console.debug('[debug][common.js] refresh cookie failed', error);
       });
-    });
   }
 }
 

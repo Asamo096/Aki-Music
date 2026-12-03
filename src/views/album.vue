@@ -153,6 +153,7 @@ import locale from '@/locale';
 import { splitSoundtrackAlbumTitle, splitAlbumTitle } from '@/utils/common';
 import NProgress from 'nprogress';
 import { isAccountLoggedIn } from '@/utils/auth';
+import { handleRequestError } from '@/utils/requestErrors';
 import { groupBy, toPairs, sortBy } from 'lodash';
 
 import ExplicitSymbol from '@/components/ExplicitSymbol.vue';
@@ -265,7 +266,9 @@ export default {
           }
         })
         .catch(error => {
-          this.showToast(`${error.response.data.message || error}`);
+          this.showToast(
+            error?.response?.data?.message || error?.message || '操作失败'
+          );
         });
     },
     formatTitle() {
@@ -285,27 +288,38 @@ export default {
       setTimeout(() => {
         if (!this.show) NProgress.start();
       }, 1000);
-      getAlbum(id).then(data => {
-        this.album = data.album;
-        this.tracks = data.songs;
-        this.formatTitle();
-        NProgress.done();
-        this.show = true;
-
-        // to get explicit mark
-        let trackIDs = this.tracks.map(t => t.id);
-        getTrackDetail(trackIDs.join(',')).then(data => {
+      getAlbum(id)
+        .then(data => {
+          this.album = data.album;
           this.tracks = data.songs;
-        });
+          this.formatTitle();
+          this.show = true;
 
-        // get more album by this artist
-        getArtistAlbum({ id: this.album.artist.id, limit: 100 }).then(data => {
-          this.moreAlbums = data.hotAlbums;
+          // to get explicit mark
+          let trackIDs = this.tracks.map(t => t.id);
+          getTrackDetail(trackIDs.join(','))
+            .then(data => {
+              this.tracks = data.songs;
+            })
+            .catch(handleRequestError('album.trackDetail'));
+
+          // get more album by this artist
+          getArtistAlbum({ id: this.album.artist.id, limit: 100 })
+            .then(data => {
+              this.moreAlbums = data.hotAlbums;
+            })
+            .catch(handleRequestError('album.moreAlbums'));
+        })
+        .catch(handleRequestError('album.loadData'))
+        .finally(() => {
+          NProgress.done();
+          this.show = true;
         });
-      });
-      albumDynamicDetail(id).then(data => {
-        this.dynamicDetail = data;
-      });
+      albumDynamicDetail(id)
+        .then(data => {
+          this.dynamicDetail = data;
+        })
+        .catch(handleRequestError('album.dynamicDetail'));
     },
     toggleFullDescription() {
       this.showFullDescription = !this.showFullDescription;

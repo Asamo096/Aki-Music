@@ -426,5 +426,6 @@ export default {
     copied: '已複製',
     copyFailed: '複製失敗：',
     needToLogin: '此動作需要登入網易雲帳戶',
+    networkError: '網路請求失敗，請稍後重試',
   },
 };

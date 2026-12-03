@@ -429,5 +429,6 @@ export default {
     copied: '已复制',
     copyFailed: '复制失败：',
     needToLogin: '此操作需要登录网易云帐号',
+    networkError: '网络请求失败，请稍后重试',
   },
 };

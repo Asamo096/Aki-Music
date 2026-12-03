@@ -44,7 +44,8 @@ export function isLooseLoggedIn() {
 }
 
 export function doLogout() {
-  logout();
+  // 服务端登出失败不影响本地清理
+  logout().catch(() => {});
   removeCookie('MUSIC_U');
   removeCookie('__csrf');
   // 更新状态仓库中的用户信息

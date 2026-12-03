@@ -429,5 +429,6 @@ export default {
   toast: {
     savedToMyLikedSongs: 'Beğendiğim Müziklere Kaydet',
     removedFromMyLikedSongs: 'Beğendiğim Müziklerden Kaldır',
+    networkError: 'Ağ isteği başarısız oldu, lütfen daha sonra tekrar deneyin',
   },
 };

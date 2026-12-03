@@ -322,6 +322,7 @@ import { randomNum, dailyTask } from '@/utils/common';
 import { isAccountLoggedIn } from '@/utils/auth';
 import { uploadSong } from '@/api/user';
 import { getLyric } from '@/api/track';
+import { handleRequestError } from '@/utils/requestErrors';
 import NProgress from 'nprogress';
 import locale from '@/locale';
 
@@ -543,18 +544,18 @@ export default {
     },
     getRandomLyric() {
       if (this.liked.songs.length === 0) return;
-      getLyric(
-        this.liked.songs[randomNum(0, this.liked.songs.length - 1)]
-      ).then(data => {
-        if (data.lrc !== undefined) {
-          const isInstrumental = data.lrc.lyric
-            .split('\n')
-            .filter(l => l.includes('纯音乐，请欣赏'));
-          if (isInstrumental.length === 0) {
-            this.lyric = data.lrc.lyric;
+      getLyric(this.liked.songs[randomNum(0, this.liked.songs.length - 1)])
+        .then(data => {
+          if (data.lrc !== undefined) {
+            const isInstrumental = data.lrc.lyric
+              .split('\n')
+              .filter(l => l.includes('纯音乐，请欣赏'));
+            if (isInstrumental.length === 0) {
+              this.lyric = data.lrc.lyric;
+            }
           }
-        }
-      });
+        })
+        .catch(handleRequestError('library.randomLyric'));
     },
     openAddPlaylistModal() {
       if (!isAccountLoggedIn()) {
@@ -760,16 +761,18 @@ export default {
     },
     uploadSongToCloudDisk(e) {
       const files = e.target.files;
-      uploadSong(files[0]).then(result => {
-        if (result.code === 200) {
-          let newCloudDisk = this.liked.cloudDisk;
-          newCloudDisk.unshift(result.privateCloud);
-          this.$store.commit('updateLikedXXX', {
-            name: 'cloudDisk',
-            data: newCloudDisk,
-          });
-        }
-      });
+      uploadSong(files[0])
+        .then(result => {
+          if (result.code === 200) {
+            let newCloudDisk = this.liked.cloudDisk;
+            newCloudDisk.unshift(result.privateCloud);
+            this.$store.commit('updateLikedXXX', {
+              name: 'cloudDisk',
+              data: newCloudDisk,
+            });
+          }
+        })
+        .catch(handleRequestError('library.upload'));
     },
   },
 };

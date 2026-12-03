@@ -32,6 +32,7 @@
 <script>
 import { mapState, mapActions } from 'vuex';
 import { getTrackDetail } from '@/api/track';
+import { handleRequestError } from '@/utils/requestErrors';
 import TrackList from '@/components/TrackList.vue';
 
 export default {
@@ -101,12 +102,14 @@ export default {
       let loadedTrackIDs = this.tracks.map(t => t.id);
 
       if (trackIDs.length > 0) {
-        getTrackDetail(trackIDs.join(',')).then(data => {
-          let newTracks = data.songs.filter(
-            t => !loadedTrackIDs.includes(t.id)
-          );
-          this.tracks.push(...newTracks);
-        });
+        getTrackDetail(trackIDs.join(','))
+          .then(data => {
+            let newTracks = data.songs.filter(
+              t => !loadedTrackIDs.includes(t.id)
+            );
+            this.tracks.push(...newTracks);
+          })
+          .catch(handleRequestError('next.trackDetail'));
       }
     },
   },

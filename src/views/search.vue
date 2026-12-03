@@ -88,6 +88,7 @@
 import { mapActions } from 'vuex';
 import { getTrackDetail } from '@/api/track';
 import { search } from '@/api/others';
+import { handleRequestError } from '@/utils/requestErrors';
 import NProgress from 'nprogress';
 
 import TrackList from '@/components/TrackList.vue';
@@ -160,7 +161,12 @@ export default {
           return { result: result.result, type };
         })
         .catch(err => {
-          showToast(err.response.data.msg || err.response.data.message);
+          showToast(
+            err?.response?.data?.msg ||
+              err?.response?.data?.message ||
+              '搜索失败，请稍后重试'
+          );
+          return { result: undefined, type };
         });
     },
     getData() {
@@ -171,37 +177,41 @@ export default {
 
       const requestAll = requests => {
         const keywords = this.keywords;
-        Promise.all(requests).then(results => {
-          if (keywords != this.keywords) return;
-          results.map(result => {
-            const searchType = result.type;
-            if (result.result === undefined) return;
-            result = result.result;
-            switch (searchType) {
-              case 'all':
-                this.result = result;
-                break;
-              case 'musicVideos':
-                this.musicVideos = result.mvs ?? [];
-                break;
-              case 'artists':
-                this.artists = result.artists ?? [];
-                break;
-              case 'albums':
-                this.albums = result.albums ?? [];
-                break;
-              case 'tracks':
-                this.tracks = result.songs ?? [];
-                this.getTracksDetail();
-                break;
-              case 'playlists':
-                this.playlists = result.playlists ?? [];
-                break;
-            }
+        Promise.all(requests)
+          .then(results => {
+            if (keywords != this.keywords) return;
+            results.map(result => {
+              const searchType = result.type;
+              if (result.result === undefined) return;
+              result = result.result;
+              switch (searchType) {
+                case 'all':
+                  this.result = result;
+                  break;
+                case 'musicVideos':
+                  this.musicVideos = result.mvs ?? [];
+                  break;
+                case 'artists':
+                  this.artists = result.artists ?? [];
+                  break;
+                case 'albums':
+                  this.albums = result.albums ?? [];
+                  break;
+                case 'tracks':
+                  this.tracks = result.songs ?? [];
+                  this.getTracksDetail();
+                  break;
+                case 'playlists':
+                  this.playlists = result.playlists ?? [];
+                  break;
+              }
+            });
+          })
+          .catch(handleRequestError('search.page'))
+          .finally(() => {
+            NProgress.done();
+            this.show = true;
           });
-          NProgress.done();
-          this.show = true;
-        });
       };
 
       const requests = [
@@ -217,9 +227,11 @@ export default {
     getTracksDetail() {
       const trackIDs = this.tracks.map(t => t.id);
       if (trackIDs.length === 0) return;
-      getTrackDetail(trackIDs.join(',')).then(result => {
-        this.tracks = result.songs;
-      });
+      getTrackDetail(trackIDs.join(','))
+        .then(result => {
+          this.tracks = result.songs;
+        })
+        .catch(handleRequestError('search.trackDetail'));
     },
   },
 };

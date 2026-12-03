@@ -74,6 +74,7 @@ import { toplistOfArtists } from '@/api/artist';
 import { newAlbums } from '@/api/album';
 import { byAppleMusic } from '@/utils/staticData';
 import { getRecommendPlayList } from '@/utils/playList';
+import { handleRequestError } from '@/utils/requestErrors';
 import NProgress from 'nprogress';
 import { mapState } from 'vuex';
 import CoverRow from '@/components/CoverRow.vue';
@@ -113,17 +114,23 @@ export default {
       setTimeout(() => {
         if (!this.show) NProgress.start();
       }, 1000);
-      getRecommendPlayList(10, false).then(items => {
-        this.recommendPlaylist.items = items;
-        NProgress.done();
-        this.show = true;
-      });
+      getRecommendPlayList(10, false)
+        .then(items => {
+          this.recommendPlaylist.items = items;
+        })
+        .catch(handleRequestError('home.recommend'))
+        .finally(() => {
+          NProgress.done();
+          this.show = true;
+        });
       newAlbums({
         area: this.settings.musicLanguage ?? 'ALL',
         limit: 10,
-      }).then(data => {
-        this.newReleasesAlbum.items = data.albums;
-      });
+      })
+        .then(data => {
+          this.newReleasesAlbum.items = data.albums;
+        })
+        .catch(handleRequestError('home.newAlbums'));
 
       const toplistOfArtistsAreaTable = {
         all: null,
@@ -134,22 +141,26 @@ export default {
       };
       toplistOfArtists(
         toplistOfArtistsAreaTable[this.settings.musicLanguage ?? 'all']
-      ).then(data => {
-        let indexs = [];
-        while (indexs.length < 6) {
-          let tmp = ~~(Math.random() * 100);
-          if (!indexs.includes(tmp)) indexs.push(tmp);
-        }
-        this.recommendArtists.indexs = indexs;
-        this.recommendArtists.items = data.list.artists.filter((l, index) =>
-          indexs.includes(index)
-        );
-      });
-      toplists().then(data => {
-        this.topList.items = data.list.filter(l =>
-          this.topList.ids.includes(l.id)
-        );
-      });
+      )
+        .then(data => {
+          let indexs = [];
+          while (indexs.length < 6) {
+            let tmp = ~~(Math.random() * 100);
+            if (!indexs.includes(tmp)) indexs.push(tmp);
+          }
+          this.recommendArtists.indexs = indexs;
+          this.recommendArtists.items = (data.list?.artists || []).filter(
+            (l, index) => indexs.includes(index)
+          );
+        })
+        .catch(handleRequestError('home.toplistOfArtists'));
+      toplists()
+        .then(data => {
+          this.topList.items = (data.list || []).filter(l =>
+            this.topList.ids.includes(l.id)
+          );
+        })
+        .catch(handleRequestError('home.toplists'));
       this.$refs.DailyTracksCard.loadDailyTracks();
     },
   },

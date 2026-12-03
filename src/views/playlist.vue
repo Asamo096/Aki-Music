@@ -229,6 +229,7 @@ import {
 import { getTrackDetail } from '@/api/track';
 import { isAccountLoggedIn } from '@/utils/auth';
 import nativeAlert from '@/utils/nativeAlert';
+import { handleRequestError } from '@/utils/requestErrors';
 import locale from '@/locale';
 
 import ButtonTwoTone from '@/components/ButtonTwoTone.vue';
@@ -442,18 +443,22 @@ export default {
       subscribePlaylist({
         id: this.playlist.id,
         t: this.playlist.subscribed ? 2 : 1,
-      }).then(data => {
-        if (data.code === 200) {
-          this.playlist.subscribed = !this.playlist.subscribed;
-          if (toast === true)
-            this.showToast(
-              this.playlist.subscribed ? '已保存到音乐库' : '已从音乐库删除'
-            );
-        }
-        getPlaylistDetail(this.id, true).then(data => {
-          this.playlist = data.playlist;
-        });
-      });
+      })
+        .then(data => {
+          if (data.code === 200) {
+            this.playlist.subscribed = !this.playlist.subscribed;
+            if (toast === true)
+              this.showToast(
+                this.playlist.subscribed ? '已保存到音乐库' : '已从音乐库删除'
+              );
+          }
+          getPlaylistDetail(this.id, true)
+            .then(data => {
+              this.playlist = data.playlist;
+            })
+            .catch(handleRequestError('playlist.refreshAfterSubscribe'));
+        })
+        .catch(handleRequestError('playlist.subscribe'));
     },
     loadData(id, next = undefined) {
       this.id = id;
@@ -472,6 +477,11 @@ export default {
             this.loadingMore = true;
             this.loadMore();
           }
+        })
+        .catch(error => {
+          handleRequestError('playlist.load')(error);
+          NProgress.done();
+          this.show = true;
         });
     },
     loadMore(loadNum = 100) {
@@ -484,16 +494,21 @@ export default {
         }
       });
       trackIDs = trackIDs.map(t => t.id);
-      getTrackDetail(trackIDs.join(',')).then(data => {
-        this.tracks.push(...data.songs);
-        this.lastLoadedTrackIndex += trackIDs.length;
-        this.loadingMore = false;
-        if (this.lastLoadedTrackIndex + 1 === this.playlist.trackIds.length) {
-          this.hasMore = false;
-        } else {
-          this.hasMore = true;
-        }
-      });
+      getTrackDetail(trackIDs.join(','))
+        .then(data => {
+          this.tracks.push(...data.songs);
+          this.lastLoadedTrackIndex += trackIDs.length;
+          this.loadingMore = false;
+          if (this.lastLoadedTrackIndex + 1 === this.playlist.trackIds.length) {
+            this.hasMore = false;
+          } else {
+            this.hasMore = true;
+          }
+        })
+        .catch(error => {
+          handleRequestError('playlist.loadMore')(error);
+          this.loadingMore = false;
+        });
     },
     openMenu(e) {
       this.$refs.playlistMenu.openMenu(e);
@@ -505,14 +520,16 @@ export default {
       }
       let confirmation = confirm(`确定要删除歌单 ${this.playlist.name}？`);
       if (confirmation === true) {
-        deletePlaylist(this.playlist.id).then(data => {
-          if (data.code === 200) {
-            nativeAlert(`已删除歌单 ${this.playlist.name}`);
-            this.$router.go(-1);
-          } else {
-            nativeAlert('发生错误');
-          }
-        });
+        deletePlaylist(this.playlist.id)
+          .then(data => {
+            if (data.code === 200) {
+              nativeAlert(`已删除歌单 ${this.playlist.name}`);
+              this.$router.go(-1);
+            } else {
+              nativeAlert('发生错误');
+            }
+          })
+          .catch(handleRequestError('playlist.delete'));
       }
     },
     editPlaylist() {

@@ -33,6 +33,7 @@ import Modal from '@/components/Modal.vue';
 import locale from '@/locale';
 import { mapMutations, mapState, mapActions } from 'vuex';
 import { createPlaylist, addOrRemoveTrackFromPlaylist } from '@/api/playlist';
+import { handleRequestError } from '@/utils/requestErrors';
 
 export default {
   name: 'ModalNewPlaylist',
@@ -77,28 +78,32 @@ export default {
     createPlaylist() {
       let params = { name: this.title };
       if (this.private) params.type = 10;
-      createPlaylist(params).then(data => {
-        if (data.code === 200) {
-          if (this.modals.newPlaylistModal.afterCreateAddTrackID !== 0) {
-            addOrRemoveTrackFromPlaylist({
-              op: 'add',
-              pid: data.id,
-              tracks: this.modals.newPlaylistModal.afterCreateAddTrackID,
-            }).then(data => {
-              if (data.body.code === 200) {
-                this.showToast(locale.t('toast.savedToPlaylist'));
-              } else {
-                this.showToast(data.body.message);
-              }
-              this.resetAfterCreateAddTrackID();
-            });
+      createPlaylist(params)
+        .then(data => {
+          if (data.code === 200) {
+            if (this.modals.newPlaylistModal.afterCreateAddTrackID !== 0) {
+              addOrRemoveTrackFromPlaylist({
+                op: 'add',
+                pid: data.id,
+                tracks: this.modals.newPlaylistModal.afterCreateAddTrackID,
+              })
+                .then(data => {
+                  if (data.body.code === 200) {
+                    this.showToast(locale.t('toast.savedToPlaylist'));
+                  } else {
+                    this.showToast(data.body.message);
+                  }
+                  this.resetAfterCreateAddTrackID();
+                })
+                .catch(handleRequestError('playlist.addCreatedTrack'));
+            }
+            this.close();
+            this.showToast('成功创建歌单');
+            this.updateData({ key: 'libraryPlaylistFilter', value: 'mine' });
+            this.fetchLikedPlaylist();
           }
-          this.close();
-          this.showToast('成功创建歌单');
-          this.updateData({ key: 'libraryPlaylistFilter', value: 'mine' });
-          this.fetchLikedPlaylist();
-        }
-      });
+        })
+        .catch(handleRequestError('playlist.create'));
     },
     resetAfterCreateAddTrackID() {
       this.updateModal({

@@ -118,6 +118,7 @@ import NProgress from 'nprogress';
 import { mapMutations } from 'vuex';
 import { setCookies } from '@/utils/auth';
 import nativeAlert from '@/utils/nativeAlert';
+import { handleRequestError } from '@/utils/requestErrors';
 import {
   loginWithPhone,
   loginWithEmail,
@@ -233,57 +234,66 @@ export default {
       }
     },
     getQrCodeKey() {
-      return loginQrCodeKey().then(result => {
-        if (result.code === 200) {
-          this.qrCodeKey = result.data.unikey;
-          QRCode.toString(
-            `https://music.163.com/login?codekey=${this.qrCodeKey}`,
-            {
-              width: 192,
-              margin: 0,
-              color: {
-                dark: '#335eea',
-                light: '#00000000',
-              },
-              type: 'svg',
-            }
-          )
-            .then(svg => {
-              this.qrCodeSvg = `data:image/svg+xml;utf8,${encodeURIComponent(
-                svg
-              )}`;
-            })
-            .catch(err => {
-              console.error(err);
-            })
-            .finally(() => {
-              NProgress.done();
-            });
-        }
-        this.checkQrCodeLogin();
-      });
+      return loginQrCodeKey()
+        .then(result => {
+          if (result.code === 200) {
+            this.qrCodeKey = result.data.unikey;
+            QRCode.toString(
+              `https://music.163.com/login?codekey=${this.qrCodeKey}`,
+              {
+                width: 192,
+                margin: 0,
+                color: {
+                  dark: '#335eea',
+                  light: '#00000000',
+                },
+                type: 'svg',
+              }
+            )
+              .then(svg => {
+                this.qrCodeSvg = `data:image/svg+xml;utf8,${encodeURIComponent(
+                  svg
+                )}`;
+              })
+              .catch(err => {
+                console.error(err);
+              })
+              .finally(() => {
+                NProgress.done();
+              });
+          }
+          this.checkQrCodeLogin();
+        })
+        .catch(error => {
+          NProgress.done();
+          handleRequestError('login.qrKey')(error);
+        });
     },
     checkQrCodeLogin() {
       // 清除二维码检测
       clearInterval(this.qrCodeCheckInterval);
       this.qrCodeCheckInterval = setInterval(() => {
         if (this.qrCodeKey === '') return;
-        loginQrCodeCheck(this.qrCodeKey).then(result => {
-          if (result.code === 800) {
-            this.getQrCodeKey(); // 重新生成QrCode
-            this.qrCodeInformation = '二维码已失效，请重新扫码';
-          } else if (result.code === 802) {
-            this.qrCodeInformation = '扫描成功，请在手机上确认登录';
-          } else if (result.code === 801) {
-            this.qrCodeInformation = '打开网易云音乐APP扫码登录';
-          } else if (result.code === 803) {
-            clearInterval(this.qrCodeCheckInterval);
-            this.qrCodeInformation = '登录成功，请稍等...';
-            result.code = 200;
-            result.cookie = result.cookie.replaceAll(' HTTPOnly', '');
-            this.handleLoginResponse(result);
-          }
-        });
+        loginQrCodeCheck(this.qrCodeKey)
+          .then(result => {
+            if (result.code === 800) {
+              this.getQrCodeKey(); // 重新生成QrCode
+              this.qrCodeInformation = '二维码已失效，请重新扫码';
+            } else if (result.code === 802) {
+              this.qrCodeInformation = '扫描成功，请在手机上确认登录';
+            } else if (result.code === 801) {
+              this.qrCodeInformation = '打开网易云音乐APP扫码登录';
+            } else if (result.code === 803) {
+              clearInterval(this.qrCodeCheckInterval);
+              this.qrCodeInformation = '登录成功，请稍等...';
+              result.code = 200;
+              result.cookie = result.cookie.replaceAll(' HTTPOnly', '');
+              this.handleLoginResponse(result);
+            }
+          })
+          .catch(() => {
+            // 二维码轮询偶发失败不打断登录，下一秒会继续
+          });
       }, 1000);
     },
     changeMode(mode) {

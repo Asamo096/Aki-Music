@@ -32,6 +32,7 @@ import { mapActions, mapMutations, mapState } from 'vuex';
 import Modal from '@/components/Modal.vue';
 import locale from '@/locale';
 import { addOrRemoveTrackFromPlaylist } from '@/api/playlist';
+import { handleRequestError } from '@/utils/requestErrors';
 
 export default {
   name: 'ModalAddTrackToPlaylist',
@@ -81,14 +82,16 @@ export default {
         op: 'add',
         pid: playlistID,
         tracks: this.modals.addTrackToPlaylistModal.selectedTrackID,
-      }).then(data => {
-        if (data.body.code === 200) {
-          this.show = false;
-          this.showToast(locale.t('toast.savedToPlaylist'));
-        } else {
-          this.showToast(data.body.message);
-        }
-      });
+      })
+        .then(data => {
+          if (data.body.code === 200) {
+            this.show = false;
+            this.showToast(locale.t('toast.savedToPlaylist'));
+          } else {
+            this.showToast(data.body.message);
+          }
+        })
+        .catch(handleRequestError('playlist.addTrack'));
     },
     newPlaylist() {
       this.updateModal({
