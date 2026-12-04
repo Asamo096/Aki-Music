@@ -74,7 +74,6 @@ export default {
   },
   created() {
     this.getColor();
-    window.ok = this.getColor;
   },
   methods: {
     play() {
@@ -99,16 +98,20 @@ export default {
       Vibrant.from(cover, { colorCount: 1 })
         .getPalette()
         .then(palette => {
-          const color = Color.rgb(palette.Vibrant._rgb)
-            .darken(0.1)
-            .rgb()
-            .string();
-          const color2 = Color.rgb(palette.Vibrant._rgb)
+          // 灰度/纯色封面可能没有 Vibrant 色板，依次回退
+          const swatch =
+            palette?.Vibrant || palette?.DarkMuted || palette?.Muted;
+          if (!swatch?._rgb) return;
+          const color = Color.rgb(swatch._rgb).darken(0.1).rgb().string();
+          const color2 = Color.rgb(swatch._rgb)
             .lighten(0.28)
             .rotate(-30)
             .rgb()
             .string();
           this.background = `linear-gradient(to top left, ${color}, ${color2})`;
+        })
+        .catch(() => {
+          // 取色失败保留默认背景即可
         });
     },
   },

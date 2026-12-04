@@ -30,6 +30,6 @@ export const RELEASES_URL: string = REPO_URL ? `${REPO_URL}/releases` : '';
  * 上游使用的是 YesPlayMusic 自己的 Discord 应用，沿用会让本项目的用户
  * 在 Discord 上显示为另一个产品，因此留空停用整条链路。
  *
- * TODO(M5 发布前): 在 Discord Developer Portal 注册 Aki Music 应用后填入。
+ * TODO(后续): 在 Discord Developer Portal 注册 Aki Music 应用后填入。
  */
 export const DISCORD_APP_ID: string = '';

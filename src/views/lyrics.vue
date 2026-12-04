@@ -998,7 +998,10 @@ export default {
       Vibrant.from(cover, { colorCount: 1 })
         .getPalette()
         .then(palette => {
-          const originColor = Color.rgb(palette.DarkMuted._rgb);
+          const swatch =
+            palette?.DarkMuted || palette?.Vibrant || palette?.Muted;
+          if (!swatch?._rgb) return;
+          const originColor = Color.rgb(swatch._rgb);
           const color = originColor.darken(0.1).rgb().string();
           const color2 = originColor.lighten(0.28).rotate(-30).rgb().string();
           this.background = `linear-gradient(to top left, ${color}, ${color2})`;

@@ -500,9 +500,8 @@ class Background {
   checkForUpdates() {
     if (isDevelopment) return;
 
-    // 自动更新依赖打包时写入的发布源配置。在 M5 配置本项目自己的发布源之前，
-    // 这里保持停用：既没有可用的更新 feed，上游的发布页也不属于本项目。
-    // TODO(M5 发布前): 配置 electron-builder 的 publish 源后恢复此项。
+    // 自动更新依赖打包时写入的发布源配置。REPO_URL 为空（例如自建构建）
+    // 时直接跳过，避免请求上游或其他项目的更新 feed。
     if (!RELEASES_URL) {
       log('skip checkForUpdates: RELEASES_URL not configured');
       return;

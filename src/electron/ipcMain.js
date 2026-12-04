@@ -78,7 +78,7 @@ const exitAskWithoutMac = (e, win) => {
 // git 仓库解析（该包已从 npm 撤下）——pnpm 默认拒绝这类"异源子依赖"，属供应链风险，
 // 故在 M1a 阶段连同依赖一起移除。该功能此前已因缺少自有 App ID 而停用，无功能损失。
 //
-// TODO(M5 发布前): 用维护中的 @xhayper/discord-rpc 重新实现，
+// TODO(后续): 用维护中的 @xhayper/discord-rpc 重新实现，
 // 并把 Discord 应用 ID 填入 src/config/app.ts 的 DISCORD_APP_ID。
 const client = null;
 
