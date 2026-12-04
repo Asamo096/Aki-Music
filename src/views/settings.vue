@@ -934,7 +934,10 @@
             target="_blank"
             >AGPL-3.0</a
           >
-          · v{{ version }}
+          ·
+          <span class="version-number" @click.stop="handleVersionClick"
+            >v{{ version }}</span
+          >
         </p>
 
         <a
@@ -948,6 +951,76 @@
         </a>
       </div>
     </div>
+
+    <Modal
+      :show="secretPanel"
+      :close="closeSecretPanel"
+      :title="$t('secret.title')"
+      width="560px"
+      :show-footer="false"
+    >
+      <div class="secret-panel">
+        <p class="secret-hint">{{ $t('secret.hint') }}</p>
+        <div class="secret-grid">
+          <section class="secret-card">
+            <h3>{{ $t('secret.scheduler') }}</h3>
+            <div class="secret-row">
+              <span>{{ $t('secret.scheduled') }}</span>
+              <strong>{{ requestStats.scheduled }}</strong>
+            </div>
+            <div class="secret-row">
+              <span>{{ $t('secret.deduped') }}</span>
+              <strong>{{ requestStats.deduped }}</strong>
+            </div>
+            <div
+              v-for="row in priorityRows"
+              :key="row.level"
+              class="secret-row secret-priority"
+            >
+              <span>{{ row.level }}</span>
+              <span
+                >{{ row.active }} {{ $t('secret.active') }} · {{ row.queued }}
+                {{ $t('secret.queue') }}</span
+              >
+            </div>
+          </section>
+          <section class="secret-card">
+            <h3>{{ $t('secret.cache') }}</h3>
+            <div class="secret-row">
+              <span>{{ $t('secret.size') }}</span>
+              <strong>{{ tracksCache.size }}</strong>
+            </div>
+            <div class="secret-row">
+              <span>{{ $t('secret.files') }}</span>
+              <strong>{{ tracksCache.length }}</strong>
+            </div>
+          </section>
+          <section class="secret-card secret-wide">
+            <h3>{{ $t('secret.playback') }}</h3>
+            <div class="secret-row">
+              <span>{{ $t('secret.nowPlaying') }}</span>
+              <strong class="secret-value">{{ secretNowPlaying }}</strong>
+            </div>
+            <div class="secret-row">
+              <span>{{ $t('secret.queueLength') }}</span>
+              <strong>{{ secretQueueLength }}</strong>
+            </div>
+            <div class="secret-row">
+              <span>{{ $t('secret.source') }}</span>
+              <strong class="secret-value">{{ secretSource }}</strong>
+            </div>
+          </section>
+        </div>
+        <div class="secret-actions">
+          <button @click="refreshSecretStats">
+            {{ $t('secret.refresh') }}
+          </button>
+          <button class="primary" @click="closeSecretPanel">
+            {{ $t('secret.close') }}
+          </button>
+        </div>
+      </div>
+    </Modal>
   </div>
 </template>
 
@@ -963,6 +1036,7 @@ import {
 import { countDBSize, clearDB } from '@/utils/db';
 import { PRODUCT_NAME, REPO_URL } from '@/config/app';
 import { ipcRenderer as electronIpcRenderer } from '@/utils/electronBridge';
+import requestScheduler from '@/net/requestScheduler';
 // 平台判断来自主进程（见 utils/platform.js）。这里取别名是为了与本组件内
 // 同名的 computed（isMac/isLinux）区分开，避免阅读时误认为递归调用。
 import {
@@ -972,6 +1046,7 @@ import {
 import pkg from '../../package.json';
 import LyricsFontPicker from '@/components/LyricsFontPicker.vue';
 import GlyphTuningForm from '@/components/GlyphTuningForm.vue';
+import Modal from '@/components/Modal.vue';
 import {
   DEFAULT_GLYPH_TUNING,
   normalizeGlyphTuning,
@@ -982,11 +1057,26 @@ const ipcRenderer =
 
 const validShortcutCodes = ['=', '-', '~', '[', ']', ';', "'", ',', '.', '/'];
 
+const emptyRequestStats = () => ({
+  queued: 0,
+  active: 0,
+  inflight: 0,
+  scheduled: 0,
+  deduped: 0,
+  byPriority: {
+    P0: { queued: 0, active: 0 },
+    P1: { queued: 0, active: 0 },
+    P2: { queued: 0, active: 0 },
+    P3: { queued: 0, active: 0 },
+  },
+});
+
 export default {
   name: 'Settings',
   components: {
     LyricsFontPicker,
     GlyphTuningForm,
+    Modal,
   },
   data() {
     return {
@@ -995,6 +1085,11 @@ export default {
         length: 0,
       },
       trackCacheDir: '',
+      secretPanel: false,
+      secretTimer: null,
+      versionClickCount: 0,
+      versionClickTimer: null,
+      requestStats: emptyRequestStats(),
       allOutputDevices: [
         {
           deviceId: 'default',
@@ -1025,6 +1120,24 @@ export default {
     },
     version() {
       return pkg.version;
+    },
+    priorityRows() {
+      return ['P0', 'P1', 'P2', 'P3'].map(level => ({
+        level,
+        active: this.requestStats.byPriority[level]?.active ?? 0,
+        queued: this.requestStats.byPriority[level]?.queued ?? 0,
+      }));
+    },
+    secretNowPlaying() {
+      return this.player.currentTrack?.name || '—';
+    },
+    secretQueueLength() {
+      return this.player.list?.length ?? 0;
+    },
+    secretSource() {
+      const source = this.player.playlistSource;
+      if (!source?.type) return '—';
+      return source.id ? `${source.type} · ${source.id}` : source.type;
     },
     showUserInfo() {
       return isLooseLoggedIn() && this.data.user.nickname;
@@ -1600,8 +1713,38 @@ export default {
     this.refreshCacheDir();
     if (process.env.IS_ELECTRON) this.getAllOutputDevices();
   },
+  beforeDestroy() {
+    clearTimeout(this.versionClickTimer);
+    clearInterval(this.secretTimer);
+  },
   methods: {
     ...mapActions(['showToast']),
+    handleVersionClick() {
+      this.versionClickCount += 1;
+      clearTimeout(this.versionClickTimer);
+      if (this.versionClickCount >= 7) {
+        this.versionClickCount = 0;
+        this.openSecretPanel();
+        return;
+      }
+      this.versionClickTimer = setTimeout(() => {
+        this.versionClickCount = 0;
+      }, 1500);
+    },
+    openSecretPanel() {
+      this.secretPanel = true;
+      this.refreshSecretStats();
+      clearInterval(this.secretTimer);
+      this.secretTimer = setInterval(this.refreshSecretStats, 1000);
+    },
+    closeSecretPanel() {
+      this.secretPanel = false;
+      clearInterval(this.secretTimer);
+      this.secretTimer = null;
+    },
+    refreshSecretStats() {
+      this.requestStats = requestScheduler.getStats();
+    },
     getAllOutputDevices() {
       navigator.mediaDevices.enumerateDevices().then(devices => {
         this.allOutputDevices = devices.filter(device => {
@@ -2129,5 +2272,89 @@ input[type='number'] {
 }
 .toggle input:checked + label:after {
   left: 26px;
+}
+
+.version-number {
+  user-select: none;
+}
+
+.secret-panel {
+  padding: 2px 2px 4px;
+}
+
+.secret-hint {
+  margin: 0 0 16px;
+  font-size: 13px;
+  opacity: 0.6;
+}
+
+.secret-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.secret-card {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--color-secondary-bg);
+}
+
+.secret-card h3 {
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.55;
+}
+
+.secret-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 13px;
+  line-height: 1.9;
+}
+
+.secret-row strong {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.secret-priority {
+  padding-left: 8px;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.secret-wide {
+  grid-column: 1 / -1;
+}
+
+.secret-value {
+  max-width: 65%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.secret-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.secret-actions button {
+  padding: 7px 14px;
+  border-radius: 8px;
+  background: var(--color-secondary-bg);
+  cursor: pointer;
+}
+
+.secret-actions button.primary {
+  background: var(--color-primary-gradient);
+  color: #fff;
 }
 </style>

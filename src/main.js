@@ -13,6 +13,7 @@ import NProgress from 'nprogress';
 import '@/assets/css/nprogress.css';
 import { reportRequestError } from '@/utils/requestErrors';
 import { isAbortError } from '@/net/requestScheduler';
+import { REPO_URL } from '@/config/app';
 
 // 最后一道兜底：未显式 catch 的 Axios 失败不再以 “Uncaught (in promise)”
 // 形式刷屏；仍会写日志并触发一次节流后的用户提示。非请求异常不拦截，
@@ -44,6 +45,30 @@ console.log(
   'background: #eaeffd;color:#335eea;padding: 4px 6px;border-radius:3px;',
   'background:unset;color:unset;'
 );
+
+// 控制台彩蛋：只在首次加载时打印一次，HMR 重载不重复刷屏。
+if (!window.__akiConsoleEgg) {
+  window.__akiConsoleEgg = true;
+  const banner = [
+    '   _    _  __ _____',
+    '  /_\\  | |/ /|_   _|',
+    " / _ \\ | ' <   | |",
+    '/_/ \\_\\|_|\\_\\  |_|',
+  ].join('\n');
+  console.log(
+    `%c${banner}`,
+    'color:#335eea;font-weight:700;font-family:monospace;line-height:1.05'
+  );
+  console.log(
+    '%cAki Music%c · 秋天快乐\n%c在任意页面输入 %caki%c 试试看 · %s',
+    'font-size:16px;font-weight:700;color:#335eea;',
+    'color:inherit;',
+    'color:#888;',
+    'color:#e67e22;font-weight:700;',
+    'color:#888;',
+    REPO_URL
+  );
+}
 
 // 上游在此处接入 Google Analytics（vue-gtag, id G-KMJJCFZDKF）。
 // 本项目不向任何第三方统计服务上报使用数据，故直接移除。

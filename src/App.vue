@@ -21,6 +21,7 @@
       <Player v-if="enablePlayer" v-show="showPlayer" ref="player" />
     </transition>
     <Toast />
+    <MapleLeaves :active="leafActive" />
     <ModalAddTrackToPlaylist v-if="isAccountLoggedIn" />
     <ModalNewPlaylist v-if="isAccountLoggedIn" />
     <ModalListenTogether />
@@ -38,6 +39,7 @@ import Scrollbar from './components/Scrollbar.vue';
 import Navbar from './components/Navbar.vue';
 import Player from './components/Player.vue';
 import Toast from './components/Toast.vue';
+import MapleLeaves from './components/MapleLeaves.vue';
 import { ipcRenderer } from './electron/ipcRenderer';
 import { isAccountLoggedIn, isLooseLoggedIn } from '@/utils/auth';
 import Lyrics from './views/lyrics.vue';
@@ -60,6 +62,7 @@ export default {
     Navbar,
     Player,
     Toast,
+    MapleLeaves,
     ModalAddTrackToPlaylist,
     ModalNewPlaylist,
     ModalListenTogether,
@@ -71,6 +74,9 @@ export default {
       isElectron: process.env.IS_ELECTRON, // true || undefined
       userSelectNone: false,
       lastRequestErrorAt: 0,
+      leafActive: false,
+      leafTimer: null,
+      keyBuffer: '',
     };
   },
   computed: {
@@ -126,6 +132,8 @@ export default {
   },
   beforeDestroy() {
     stopLyricsStateBroadcast();
+    clearTimeout(this.leafTimer);
+    window.removeEventListener('keydown', this.handleKeydown);
     window.removeEventListener(REQUEST_ERROR_EVENT, this.handleRequestError);
   },
   methods: {
@@ -137,12 +145,41 @@ export default {
       this.$store.dispatch('showToast', this.$t('toast.networkError'));
     },
     handleKeydown(e) {
+      if (this.isTypingTarget(e.target)) return false;
       if (e.code === 'Space') {
-        if (e.target.tagName === 'INPUT') return false;
         if (this.$route.name === 'mv') return false;
         e.preventDefault();
         this.player.playOrPause();
+        return;
       }
+      this.trackAkiSequence(e);
+    },
+    isTypingTarget(target) {
+      if (!target) return false;
+      return (
+        ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) ||
+        target.isContentEditable === true
+      );
+    },
+    trackAkiSequence(e) {
+      if (e.ctrlKey || e.metaKey || e.altKey) {
+        this.keyBuffer = '';
+        return;
+      }
+      if (typeof e.key !== 'string' || e.key.length !== 1) return;
+      this.keyBuffer = `${this.keyBuffer}${e.key.toLowerCase()}`.slice(-8);
+      if (!this.keyBuffer.endsWith('aki')) return;
+      this.keyBuffer = '';
+      this.triggerMapleLeaves();
+    },
+    triggerMapleLeaves() {
+      this.leafActive = true;
+      clearTimeout(this.leafTimer);
+      this.leafTimer = setTimeout(() => {
+        this.leafActive = false;
+        this.leafTimer = null;
+      }, 7000);
+      this.$store.dispatch('showToast', this.$t('toast.akiEasterEgg'));
     },
     fetchData() {
       if (!isLooseLoggedIn()) return;
