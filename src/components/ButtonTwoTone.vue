@@ -1,5 +1,5 @@
 <template>
-  <button :style="buttonStyle" :class="color">
+  <button :style="buttonStyle" :class="color" :aria-label="$attrs.title">
     <svg-icon
       v-if="iconClass !== null"
       :icon-class="iconClass"

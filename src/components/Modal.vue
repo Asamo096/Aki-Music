@@ -1,9 +1,18 @@
 <template>
   <div v-show="show" class="shade" @click="clickOutside">
-    <div class="modal" :style="modalStyles" @click.stop>
+    <div
+      class="modal"
+      role="dialog"
+      aria-modal="true"
+      tabindex="-1"
+      :aria-label="title"
+      :style="modalStyles"
+      @click.stop
+      @keydown.esc.stop.prevent="close"
+    >
       <div class="header">
         <div class="title">{{ title }}</div>
-        <button class="close" @click="close"
+        <button class="close" :aria-label="$t('modal.close')" @click="close"
           ><svg-icon icon-class="x"
         /></button>
       </div>

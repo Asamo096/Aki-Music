@@ -5,8 +5,10 @@
       ref="menu"
       class="menu"
       tabindex="-1"
+      role="menu"
       :style="{ top: top, left: left }"
       @blur="closeMenu"
+      @keydown.esc.stop.prevent="closeMenu"
       @click="closeMenu"
     >
       <slot></slot>

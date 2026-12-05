@@ -151,7 +151,7 @@ export default {
       this.$refs.userProfileMenu.openMenu(e);
     },
     logout() {
-      if (!confirm('确定要退出登录吗？')) return;
+      if (!confirm(this.$t('toast.logoutConfirm'))) return;
       doLogout();
       this.$router.push({ name: 'home' });
     },

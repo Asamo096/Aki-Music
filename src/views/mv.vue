@@ -48,6 +48,7 @@ import { isAccountLoggedIn } from '@/utils/auth';
 import { handleRequestError } from '@/utils/requestErrors';
 import NProgress from 'nprogress';
 import locale from '@/locale';
+import { copyText } from '@/utils/clipboard';
 import '@/assets/css/plyr.css';
 import Plyr from 'plyr';
 
@@ -163,7 +164,7 @@ export default {
     },
     copyUrl(id) {
       let showToast = this.showToast;
-      this.$copyText(`https://music.163.com/#/mv?id=${id}`)
+      copyText(`https://music.163.com/#/mv?id=${id}`)
         .then(function () {
           showToast(locale.t('toast.copied'));
         })

@@ -271,6 +271,7 @@ export default {
     enableCustomTitlebar: '啟用自訂標題列（重新啟動後生效）',
     desktopLyrics: {
       toggle: '桌面歌詞（桌布層）',
+      toggleMemory: '桌面歌詞（桌布層，額外約 100–200MB 記憶體）',
       errors: {
         'unsupported-platform': '桌面歌詞目前只支援 Windows 11',
         'require-win11-24h2': '桌面歌詞需要 Windows 11 24H2 以上',
@@ -433,6 +434,11 @@ export default {
     cardiacMode: '心動模式',
     copyLyric: '複製歌詞',
     copyLyricWithTranslation: '複製歌詞（含翻譯）',
+    removeFromQueue: '從佇列刪除',
+    removeFromPlaylist: '從歌單中刪除',
+    removeFromCloudDisk: '從雲端硬碟中刪除',
+    confirmRemoveFromPlaylist: '確定要從歌單刪除 {name}？',
+    confirmRemoveFromCloudDisk: '確定要從雲端硬碟刪除 {name}？',
   },
   secret: {
     title: 'Aki 的秘密面板',
@@ -462,5 +468,8 @@ export default {
     needToLogin: '此動作需要登入網易雲帳戶',
     networkError: '網路請求失敗，請稍後重試',
     akiEasterEgg: '🍁 秋天快樂',
+    playlistCreated: '成功建立歌單',
+    logoutConfirm: '確定要登出嗎？',
+    removedFromCloudDisk: '已將此歌曲從雲端硬碟刪除',
   },
 };

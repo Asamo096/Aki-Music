@@ -314,6 +314,8 @@ export default {
     },
     desktopLyrics: {
       toggle: 'Masaüstü Şarkı Sözleri (Duvar Kağıdı Katmanı)',
+      toggleMemory:
+        'Masaüstü Şarkı Sözleri (Duvar Kağıdı Katmanı; yaklaşık 100–200MB ek bellek)',
       errors: {
         'unsupported-platform':
           'Masaüstü şarkı sözleri şu anda yalnızca Windows 11 destekler',
@@ -442,6 +444,11 @@ export default {
     cardiacMode: 'Cardiac Mode',
     copyLyric: 'Copy Lyric',
     copyLyricWithTranslation: 'Copy Lyric With Translation',
+    removeFromQueue: 'Kuyruktan kaldır',
+    removeFromPlaylist: 'Çalma listesinden kaldır',
+    removeFromCloudDisk: 'Bulut diskinden kaldır',
+    confirmRemoveFromPlaylist: '{name} bu çalma listesinden kaldırılsın mı?',
+    confirmRemoveFromCloudDisk: '{name} bulut diskinden kaldırılsın mı?',
   },
   secret: {
     title: "Aki'nin Gizli Paneli",
@@ -466,5 +473,8 @@ export default {
     removedFromMyLikedSongs: 'Beğendiğim Müziklerden Kaldır',
     networkError: 'Ağ isteği başarısız oldu, lütfen daha sonra tekrar deneyin',
     akiEasterEgg: '🍁 Mutlu sonbaharlar',
+    playlistCreated: 'Çalma listesi oluşturuldu',
+    logoutConfirm: 'Çıkış yapılsın mı?',
+    removedFromCloudDisk: 'Bulut diskinden kaldırıldı',
   },
 };

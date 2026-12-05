@@ -98,7 +98,7 @@ export default {
                 .catch(handleRequestError('playlist.addCreatedTrack'));
             }
             this.close();
-            this.showToast('成功创建歌单');
+            this.showToast(locale.t('toast.playlistCreated'));
             this.updateData({ key: 'libraryPlaylistFilter', value: 'mine' });
             this.fetchLikedPlaylist();
           }

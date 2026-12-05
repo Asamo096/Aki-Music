@@ -187,6 +187,7 @@ import {
 } from '@/api/artist';
 import { getTrackDetail } from '@/api/track';
 import locale from '@/locale';
+import { copyText } from '@/utils/clipboard';
 import { isAccountLoggedIn } from '@/utils/auth';
 import { handleRequestError } from '@/utils/requestErrors';
 import NProgress from 'nprogress';
@@ -368,7 +369,7 @@ export default {
     },
     copyUrl(id) {
       let showToast = this.showToast;
-      this.$copyText(`https://music.163.com/#/artist?id=${id}`)
+      copyText(`https://music.163.com/#/artist?id=${id}`)
         .then(function () {
           showToast(locale.t('toast.copied'));
         })

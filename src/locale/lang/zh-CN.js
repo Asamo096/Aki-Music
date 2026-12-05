@@ -310,6 +310,7 @@ export default {
     },
     desktopLyrics: {
       toggle: '桌面歌词（壁纸层）',
+      toggleMemory: '桌面歌词（壁纸层，额外约 100–200MB 内存）',
       errors: {
         'unsupported-platform': '桌面歌词目前只支持 Windows 11',
         'require-win11-24h2': '桌面歌词需要 Windows 11 24H2 及以上',
@@ -436,6 +437,11 @@ export default {
     cardiacMode: '心动模式',
     copyLyric: '复制歌词',
     copyLyricWithTranslation: '复制歌词（含翻译）',
+    removeFromQueue: '从队列删除',
+    removeFromPlaylist: '从歌单中删除',
+    removeFromCloudDisk: '从云盘中删除',
+    confirmRemoveFromPlaylist: '确定要从歌单删除 {name}？',
+    confirmRemoveFromCloudDisk: '确定要从云盘删除 {name}？',
   },
   secret: {
     title: 'Aki 的秘密面板',
@@ -465,5 +471,8 @@ export default {
     needToLogin: '此操作需要登录网易云帐号',
     networkError: '网络请求失败，请稍后重试',
     akiEasterEgg: '🍁 秋天快乐',
+    playlistCreated: '成功创建歌单',
+    logoutConfirm: '确定要退出登录吗？',
+    removedFromCloudDisk: '已将此歌曲从云盘删除',
   },
 };

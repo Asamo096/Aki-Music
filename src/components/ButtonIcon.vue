@@ -1,5 +1,5 @@
 <template>
-  <button class="button-icon"><slot></slot></button>
+  <button class="button-icon" :aria-label="$attrs.title"><slot></slot></button>
 </template>
 
 <script>

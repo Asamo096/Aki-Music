@@ -281,6 +281,8 @@ export default {
     enableCustomTitlebar: 'Enable custom title bar (Need restart)',
     desktopLyrics: {
       toggle: 'Desktop Lyrics (Wallpaper Layer)',
+      toggleMemory:
+        'Desktop Lyrics (Wallpaper Layer; about 100–200MB extra memory)',
       errors: {
         'unsupported-platform':
           'Desktop lyrics currently support Windows 11 only',
@@ -450,6 +452,11 @@ export default {
     cardiacMode: 'Cardiac Mode',
     copyLyric: 'Copy Lyric',
     copyLyricWithTranslation: 'Copy Lyric With Translation',
+    removeFromQueue: 'Remove from queue',
+    removeFromPlaylist: 'Remove from playlist',
+    removeFromCloudDisk: 'Remove from cloud disk',
+    confirmRemoveFromPlaylist: 'Remove {name} from this playlist?',
+    confirmRemoveFromCloudDisk: 'Remove {name} from cloud disk?',
   },
   secret: {
     title: "Aki's Secret Panel",
@@ -479,5 +486,8 @@ export default {
     needToLogin: 'Need to log into netease account',
     networkError: 'Network request failed, please try again later',
     akiEasterEgg: '🍁 Happy autumn',
+    playlistCreated: 'Playlist created',
+    logoutConfirm: 'Log out?',
+    removedFromCloudDisk: 'Removed from cloud disk',
   },
 };

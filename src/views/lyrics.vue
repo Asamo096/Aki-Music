@@ -104,10 +104,11 @@
           </div>
           <div class="cover">
             <div class="cover-container">
-              <img :src="imageUrl" loading="lazy" />
+              <img v-if="showLyrics" :src="imageUrl" loading="lazy" />
               <div
+                v-if="showLyrics"
                 class="shadow"
-                :style="{ backgroundImage: `url(${imageUrl})` }"
+                :style="{ backgroundImage: `url(${bgImageUrl})` }"
               ></div>
             </div>
           </div>
@@ -302,7 +303,7 @@
               <!-- 桌面歌词（M3-A）：把歌词挂进桌面壁纸层 -->
               <button-icon
                 v-if="isElectron && desktopLyricsSupported"
-                :title="$t('settings.desktopLyrics.toggle')"
+                :title="$t('settings.desktopLyrics.toggleMemory')"
                 :class="{ active: desktopLyricsOpen }"
                 @click.native="toggleDesktopLyrics"
               >
@@ -536,7 +537,8 @@ export default {
       return this.player.currentTrack?.al?.picUrl + '?param=512y512';
     },
     bgImageUrl() {
-      return this.player.currentTrack?.al?.picUrl + '?param=512y512';
+      // 背景只做模糊/降采样，384 足够；避免再为整屏背景解码一张 512 图
+      return this.player.currentTrack?.al?.picUrl + '?param=384y384';
     },
     /** 引擎产出的歌词行（统一数据契约，见 src/lyrics/types.ts） */
     lines() {
@@ -1009,7 +1011,7 @@ export default {
         coverColorCache.set(base, cached);
         return;
       }
-      const cover = base + '?param=256y256';
+      const cover = base + '?param=128y128';
       Vibrant.from(cover, { colorCount: 1 })
         .getPalette()
         .then(palette => {

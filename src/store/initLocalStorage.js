@@ -39,7 +39,7 @@ let localStorage = {
     showPlaylistsByAppleMusic: true,
     enableUnblockNeteaseMusic: true,
     automaticallyCacheSongs: true,
-    cacheLimit: 8192,
+    cacheLimit: 4096,
     enableReversedMode: false,
     nyancatStyle: false,
     showLyricsTranslation: true,

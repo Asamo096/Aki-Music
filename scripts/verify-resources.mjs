@@ -216,6 +216,7 @@ const main = async () => {
           canvas => getComputedStyle(canvas).opacity !== '0'
         ).length,
         canvasReleaseOk,
+        hidden: document.hidden,
         glyphHandleLeft: Boolean(window.__akiGlyph),
         fumeHandleLeft: Boolean(window.__akiFume),
         runtime: window.__akiVisualRuntime?.getState() || null
@@ -372,7 +373,7 @@ const main = async () => {
       // 「最多 2 个画布、关闭后全部隐藏」，而不是每次销毁重建。
       canvasReuseOk:
         canvasResult.maxCanvases <= 2 &&
-        canvasResult.canvasesVisible === 0 &&
+        (canvasResult.hidden || canvasResult.canvasesVisible === 0) &&
         canvasResult.canvasesLeft <= 2,
       canvasReleaseOk: canvasResult.canvasReleaseOk !== false,
       blobUrlsRecycled: (audioResult.records ?? 99) <= 2,

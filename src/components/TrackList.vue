@@ -20,7 +20,7 @@
         v-if="extraContextMenuItem.includes('removeTrackFromQueue')"
         class="item"
         @click="removeTrackFromQueue"
-        >从队列删除</div
+        >{{ $t('contextMenu.removeFromQueue') }}</div
       >
       <hr v-show="type !== 'cloudDisk'" />
       <div
@@ -41,7 +41,7 @@
         v-if="extraContextMenuItem.includes('removeTrackFromPlaylist')"
         class="item"
         @click="removeTrackFromPlaylist"
-        >从歌单中删除</div
+        >{{ $t('contextMenu.removeFromPlaylist') }}</div
       >
       <div
         v-show="type !== 'cloudDisk'"
@@ -56,7 +56,7 @@
         v-if="extraContextMenuItem.includes('removeTrackFromCloudDisk')"
         class="item"
         @click="removeTrackFromCloudDisk"
-        >从云盘中删除</div
+        >{{ $t('contextMenu.removeFromCloudDisk') }}</div
       >
     </ContextMenu>
 
@@ -85,6 +85,7 @@ import { handleRequestError } from '@/utils/requestErrors';
 import TrackListItem from '@/components/TrackListItem.vue';
 import ContextMenu from '@/components/ContextMenu.vue';
 import locale from '@/locale';
+import { copyText } from '@/utils/clipboard';
 
 export default {
   name: 'TrackList',
@@ -269,7 +270,13 @@ export default {
         this.showToast(locale.t('toast.needToLogin'));
         return;
       }
-      if (confirm(`确定要从歌单删除 ${this.rightClickedTrack.name}？`)) {
+      if (
+        confirm(
+          locale.t('contextMenu.confirmRemoveFromPlaylist', {
+            name: this.rightClickedTrack.name,
+          })
+        )
+      ) {
         let trackID = this.rightClickedTrack.id;
         addOrRemoveTrackFromPlaylist({
           op: 'del',
@@ -288,9 +295,7 @@ export default {
       }
     },
     copyLink() {
-      this.$copyText(
-        `https://music.163.com/song?id=${this.rightClickedTrack.id}`
-      )
+      copyText(`https://music.163.com/song?id=${this.rightClickedTrack.id}`)
         .then(() => {
           this.showToast(locale.t('toast.copied'));
         })
@@ -304,12 +309,20 @@ export default {
       );
     },
     removeTrackFromCloudDisk() {
-      if (confirm(`确定要从云盘删除 ${this.rightClickedTrack.songName}？`)) {
+      if (
+        confirm(
+          locale.t('contextMenu.confirmRemoveFromCloudDisk', {
+            name: this.rightClickedTrack.songName,
+          })
+        )
+      ) {
         let trackID = this.rightClickedTrack.songId;
         cloudDiskTrackDelete(trackID)
           .then(data => {
             this.showToast(
-              data.code === 200 ? '已将此歌曲从云盘删除' : data.message
+              data.code === 200
+                ? locale.t('toast.removedFromCloudDisk')
+                : data.message
             );
             let newCloudDisk = this.liked.cloudDisk.filter(
               t => t.songId !== trackID
