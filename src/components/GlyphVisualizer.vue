@@ -26,6 +26,11 @@ export default {
     /** 为 false 时组件保留 canvas/上下文但不绘制（模式切换复用，避免 GPU 纹理反复创建） */
     active: { type: Boolean, default: true },
   },
+  computed: {
+    pageVisible() {
+      return this.$store?.state?.showLyrics !== false;
+    },
+  },
   watch: {
     lines() {
       this.renderer?.setData(this.lines, this.activeIndex);
@@ -54,11 +59,15 @@ export default {
       this.renderer?.setOptions({ tuning: value });
     },
     active(value) {
+      this.syncBackingStore();
       if (!value) return;
       this.$nextTick(() => {
         this.handleResize();
         this.renderer?.setOptions({});
       });
+    },
+    pageVisible() {
+      this.syncBackingStore();
     },
   },
   mounted() {
@@ -81,6 +90,7 @@ export default {
       });
     }
     this.handleResize();
+    this.syncBackingStore();
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver(() => this.handleResize());
       this.resizeObserver.observe(canvas);
@@ -98,6 +108,7 @@ export default {
     }
   },
   beforeDestroy() {
+    clearTimeout(this._releaseTimer);
     if (this.unsubscribe) {
       this.unsubscribe();
       this.unsubscribe = null;
@@ -115,6 +126,26 @@ export default {
     }
   },
   methods: {
+    syncBackingStore() {
+      clearTimeout(this._releaseTimer);
+      if (!this.renderer) return;
+      if (!this.pageVisible) {
+        this.renderer.releaseBackingStore();
+        return;
+      }
+      if (!this.active) {
+        // 模式切换先保留画布 30 秒，避免高频切换反复重建；
+        // 超过后释放全屏后备存储。
+        this._releaseTimer = setTimeout(() => {
+          if (!this.active || !this.pageVisible) {
+            this.renderer?.releaseBackingStore();
+          }
+        }, 30000);
+        return;
+      }
+      this.renderer.restoreBackingStore();
+      this.$nextTick(() => this.handleResize());
+    },
     handleResize() {
       const canvas = this.$refs.canvas;
       if (!canvas || !this.renderer) return;

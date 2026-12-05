@@ -172,17 +172,26 @@ async function deleteExcessCache() {
     return;
   }
   try {
-    const delCache = await db.trackSources.orderBy('createTime').first();
-    await db.trackSources.delete(delCache.id);
-    await db.trackSourceMeta.delete(delCache.id);
-    if (delCache.file && ipcRenderer) {
-      ipcRenderer.invoke('cache:delete', delCache.id).catch(() => {});
+    // 文件缓存记录通常只有 bytes，没有 source；之前日志/减法读取
+    // delCache.source.byteLength 会抛错，导致每次调用只删掉一条。
+    let removed = 0;
+    while (tracksCacheBytes >= Number(cacheLimit) * Math.pow(1024, 2)) {
+      const delCache = await db.trackSources.orderBy('createTime').first();
+      if (!delCache) break;
+      await db.trackSources.delete(delCache.id);
+      await db.trackSourceMeta.delete(delCache.id);
+      if (delCache.file && ipcRenderer) {
+        ipcRenderer.invoke('cache:delete', delCache.id).catch(() => {});
+      }
+      const bytes =
+        Number(delCache.bytes) || Number(delCache.source?.byteLength) || 0;
+      tracksCacheBytes = Math.max(0, tracksCacheBytes - bytes);
+      removed += 1;
+      console.debug(
+        `[debug][db.js] deleteExcessCacheSuccess, id: ${delCache.id}, size: ${bytes}, cacheSize:${tracksCacheBytes}`
+      );
+      if (removed >= 10000) break;
     }
-    tracksCacheBytes -= delCache.bytes || delCache.source?.byteLength || 0;
-    console.debug(
-      `[debug][db.js] deleteExcessCacheSucces, track: ${delCache.name}, size: ${delCache.source.byteLength}, cacheSize:${tracksCacheBytes}`
-    );
-    deleteExcessCache();
   } catch (error) {
     console.debug('[debug][db.js] deleteExcessCacheFailed', error);
   }

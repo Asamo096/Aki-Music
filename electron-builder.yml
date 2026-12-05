@@ -127,6 +127,18 @@ linux:
   # 让 .desktop 文件名/StartupWMClass 与 Electron app_id 对齐，避免任务栏重复图标
   syncDesktopName: true
   category: Music
+  # Linux 文件管理器“打开方式”：写入 .desktop 的 MimeType。
+  # 使用系统 shared-mime-info 的标准类型，避免给多扩展名条目生成非法 glob。
+  mimeTypes:
+    - audio/mpeg
+    - audio/flac
+    - audio/mp4
+    - audio/x-wav
+    - audio/ogg
+    - audio/aac
+  # %F 传真实路径（%U 会传 file:// URI）；代码仍兼容 URI，供 xdg-open 使用
+  executableArgs:
+    - '%F'
   # 指向 PNG 尺寸目录（16x16.png … 1024x1024.png），而非 .icns。
   # 上游此处误指 build/icon.icns——那是 macOS 格式，Linux 用不了。
   icon: build/icons/

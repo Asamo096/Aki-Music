@@ -303,7 +303,10 @@ export default {
       if (key !== this.layerKey) return;
 
       const layer = { key, url: source, visible: false };
-      this.layers.push(layer);
+      // 只保留“当前层 + 上一层”用于交叉淡入；旧层立即从 DOM 移除，
+      // 避免快速切歌时堆叠多个全屏 blur 图层。
+      const previous = this.layers[this.layers.length - 1];
+      this.layers = previous ? [previous, layer] : [layer];
       await this.$nextTick();
       const mine = this.layers.find(item => item.key === key);
       if (mine) mine.visible = true;

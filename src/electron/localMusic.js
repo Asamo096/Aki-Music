@@ -16,6 +16,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { parseFile } from 'music-metadata';
+import { ScanSession, createScanResult, isScanCancelled } from './scanControl';
+import { initLocalConfig } from './localConfig';
 
 const SCHEME = 'aki-local';
 const AUDIO_EXTENSIONS = [
@@ -47,6 +49,8 @@ const coverTokens = new Map();
 const audioTokenByPath = new Map();
 const coverTokenByPath = new Map();
 const knownPaths = new Set();
+/** scanId → ScanSession，供渲染端暂停/继续/取消 */
+const scanSessions = new Map();
 
 let defaultCoverToken = null;
 
@@ -297,16 +301,22 @@ const SKIP_DIRS = new Set([
   'System Volume Information',
 ]);
 
-const collectAudioFiles = async (root, files) => {
-  const entries = await fs.promises
-    .readdir(root, { withFileTypes: true })
-    .catch(() => []);
+const collectAudioFiles = async (root, files, session, readErrors) => {
+  let entries = [];
+  try {
+    entries = await fs.promises.readdir(root, { withFileTypes: true });
+  } catch (error) {
+    // 子目录读失败会得到不完整结果；记录后由调用方放弃整次替换，避免误删曲目
+    readErrors.push(root);
+    return;
+  }
   for (const entry of entries) {
     if (files.length >= SCAN_LIMIT) return;
+    await session.checkpoint();
     if (entry.name.startsWith('.') || SKIP_DIRS.has(entry.name)) continue;
     const fullPath = path.join(root, entry.name);
     if (entry.isDirectory()) {
-      await collectAudioFiles(fullPath, files);
+      await collectAudioFiles(fullPath, files, session, readErrors);
       continue;
     }
     if (!entry.isFile()) continue;
@@ -318,69 +328,103 @@ const collectAudioFiles = async (root, files) => {
 const scanFolders = async (
   folders,
   onProgress = () => {},
-  knownByPath = {}
+  knownByPath = {},
+  session = new ScanSession()
 ) => {
+  const result = createScanResult();
   const roots = [];
-  for (const folder of [...new Set(folders || [])]) {
-    if (typeof folder !== 'string') continue;
-    try {
-      const real = await fs.promises.realpath(folder);
-      const stat = await fs.promises.stat(real);
-      if (stat.isDirectory()) roots.push(real);
-    } catch (error) {
-      console.debug('[localMusic] invalid folder', folder, error?.message);
-    }
-  }
-
-  const seen = new Set();
-  const tracks = [];
-  for (const root of roots) {
-    const files = [];
-    await collectAudioFiles(root, files);
-    files.sort((a, b) => a.localeCompare(b));
-    for (let index = 0; index < files.length; index += 1) {
-      const filePath = files[index];
+  try {
+    for (const folder of [...new Set(folders || [])]) {
+      if (typeof folder !== 'string') continue;
+      await session.checkpoint();
       try {
-        const stat = await fs.promises.stat(filePath);
-        const known = knownByPath[filePath];
-        let track = null;
-        if (
-          known &&
-          Math.abs(Number(known.mtimeMs) - stat.mtimeMs) < 1 &&
-          Number(known.size) === stat.size
-        ) {
-          // 增量扫描：文件未变就复用曲库元数据，只重新注册 URL/token
-          const ext = path.extname(filePath).slice(1).toLowerCase();
-          knownPaths.add(filePath);
-          track = {
-            ...known,
-            localUrl: audioUrlFor(filePath, ext),
-            al: {
-              ...known.al,
-              picUrl: coverUrlForPath(known.coverPath),
-            },
-            folder: root,
-            relativeDir: path.relative(root, path.dirname(filePath)) || '',
-          };
-        } else {
-          track = await parseLocalFile(filePath);
-          track.folder = root;
-          track.relativeDir = path.relative(root, path.dirname(filePath)) || '';
-        }
-        if (!seen.has(track.localPath)) {
-          seen.add(track.localPath);
-          tracks.push(track);
-        }
+        const real = await fs.promises.realpath(folder);
+        const stat = await fs.promises.stat(real);
+        if (stat.isDirectory()) roots.push({ requested: folder, real });
       } catch (error) {
-        console.debug('[localMusic] scan skip', filePath, error?.message);
-      }
-      if (index % 10 === 0 || index === files.length - 1) {
-        onProgress({ folder: root, scanned: index + 1, total: files.length });
-        await new Promise(resolve => setImmediate(resolve));
+        console.debug('[localMusic] invalid folder', folder, error?.message);
+        result.invalidRoots.push(folder);
       }
     }
+    result.roots = roots.map(root => ({ ...root }));
+
+    const seen = new Set();
+    for (let rootIndex = 0; rootIndex < roots.length; rootIndex += 1) {
+      const root = roots[rootIndex];
+      const files = [];
+      onProgress({
+        folder: root.requested,
+        phase: 'collecting',
+        scanned: 0,
+        total: 0,
+        folderIndex: rootIndex,
+        folderTotal: roots.length,
+      });
+      await collectAudioFiles(root.real, files, session, result.readErrors);
+      if (files.length >= SCAN_LIMIT) {
+        result.truncated = true;
+        break;
+      }
+      files.sort((a, b) => a.localeCompare(b));
+      for (let index = 0; index < files.length; index += 1) {
+        await session.checkpoint();
+        const filePath = files[index];
+        try {
+          const stat = await fs.promises.stat(filePath);
+          const known = knownByPath[filePath];
+          let track = null;
+          if (
+            known &&
+            Math.abs(Number(known.mtimeMs) - stat.mtimeMs) < 1 &&
+            Number(known.size) === stat.size
+          ) {
+            // 增量扫描：文件未变就复用曲库元数据，只重新注册 URL/token
+            const ext = path.extname(filePath).slice(1).toLowerCase();
+            knownPaths.add(filePath);
+            track = {
+              ...known,
+              localUrl: audioUrlFor(filePath, ext),
+              al: {
+                ...known.al,
+                picUrl: coverUrlForPath(known.coverPath),
+              },
+              // 持久化用户选择的原始路径，而不是 realpath，保证
+              // localFolders 记录与 track.folder 能精确对应
+              folder: root.requested,
+              relativeDir:
+                path.relative(root.real, path.dirname(filePath)) || '',
+            };
+          } else {
+            track = await parseLocalFile(filePath);
+            track.folder = root.requested;
+            track.relativeDir =
+              path.relative(root.real, path.dirname(filePath)) || '';
+          }
+          if (!seen.has(track.localPath)) {
+            seen.add(track.localPath);
+            result.tracks.push(track);
+          }
+        } catch (error) {
+          console.debug('[localMusic] scan skip', filePath, error?.message);
+        }
+        if (index % 10 === 0 || index === files.length - 1) {
+          onProgress({
+            folder: root.requested,
+            phase: 'parsing',
+            scanned: index + 1,
+            total: files.length,
+            folderIndex: rootIndex,
+            folderTotal: roots.length,
+          });
+          await new Promise(resolve => setImmediate(resolve));
+        }
+      }
+    }
+  } catch (error) {
+    if (!isScanCancelled(error)) throw error;
+    result.cancelled = true;
   }
-  return tracks;
+  return result;
 };
 
 const tokenizePaths = entries => {
@@ -398,6 +442,50 @@ const tokenizePaths = entries => {
       coverPath: entry.coverPath || null,
     };
   });
+};
+
+/**
+ * 只检查文件是否还存在，不注册 token/封面。用于“清理失效条目”。
+ * 返回真实缺失的路径列表；网络盘离线也算缺失，但只会在用户显式
+ * 点击清理时使用。
+ */
+const checkLocalPaths = async paths => {
+  const missing = [];
+  for (const candidate of [...new Set(paths || [])]) {
+    if (typeof candidate !== 'string' || !candidate) continue;
+    const ext = path.extname(candidate).slice(1).toLowerCase();
+    let valid = AUDIO_EXTENSIONS.includes(ext);
+    if (valid) {
+      try {
+        const stat = await fs.promises.stat(candidate);
+        valid = stat.isFile();
+      } catch (error) {
+        valid = false;
+      }
+    }
+    if (!valid) missing.push(candidate);
+  }
+  return missing;
+};
+
+/**
+ * 只删除应用自己写进 userData/local-covers 的封面，绝不碰用户目录里的
+ * 侧车图片。
+ */
+const deleteLocalCovers = async coverPaths => {
+  let removed = 0;
+  for (const candidate of [...new Set(coverPaths || [])]) {
+    if (!isLocalCoverPath(candidate)) continue;
+    try {
+      await fs.promises.unlink(candidate);
+      removed += 1;
+    } catch (error) {
+      if (error?.code !== 'ENOENT') {
+        console.debug('[localMusic] delete cover failed', candidate, error);
+      }
+    }
+  }
+  return { removed };
 };
 
 const readLocalLyrics = async localPath => {
@@ -544,6 +632,7 @@ const handleProtocol = request => {
 };
 
 export function initLocalMusic() {
+  initLocalConfig();
   ipcMain.handle('local:open-files', async event => {
     const parent = BrowserWindow.fromWebContents(event.sender);
     const options = {
@@ -576,17 +665,53 @@ export function initLocalMusic() {
       : await dialog.showOpenDialog(options);
     return result.canceled ? [] : result.filePaths;
   });
-  ipcMain.handle('local:scan-folders', async (event, folders, knownByPath) => {
-    return scanFolders(
-      folders,
-      progress => {
+  ipcMain.handle(
+    'local:scan-folders',
+    async (event, folders, knownByPath, scanId) => {
+      const id =
+        typeof scanId === 'string' && scanId ? scanId : crypto.randomUUID();
+      const session = new ScanSession(id);
+      scanSessions.set(id, session);
+      const onDestroyed = () => session.cancel();
+      event.sender.once('destroyed', onDestroyed);
+      try {
+        return await scanFolders(
+          folders,
+          progress => {
+            if (!event.sender.isDestroyed()) {
+              event.sender.send('local:scan-progress', {
+                ...progress,
+                scanId: id,
+              });
+            }
+          },
+          knownByPath || {},
+          session
+        );
+      } finally {
+        scanSessions.delete(id);
         if (!event.sender.isDestroyed()) {
-          event.sender.send('local:scan-progress', progress);
+          event.sender.removeListener('destroyed', onDestroyed);
         }
-      },
-      knownByPath || {}
-    );
+      }
+    }
+  );
+  ipcMain.handle('local:scan-control', (event, payload = {}) => {
+    const session = scanSessions.get(payload?.scanId);
+    if (!session) return { ok: false, state: null };
+    if (payload.action === 'cancel') session.cancel();
+    else if (payload.action === 'pause') session.pause();
+    else if (payload.action === 'resume') session.resume();
+    else return { ok: false, state: null };
+    return {
+      ok: true,
+      state: { paused: session.paused, cancelled: session.cancelled },
+    };
   });
+  ipcMain.handle('local:check-paths', (event, paths) => checkLocalPaths(paths));
+  ipcMain.handle('local:delete-covers', (event, coverPaths) =>
+    deleteLocalCovers(coverPaths)
+  );
   ipcMain.handle('local:get-lyrics', (event, localPath) =>
     readLocalLyrics(localPath)
   );

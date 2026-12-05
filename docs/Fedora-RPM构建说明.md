@@ -24,7 +24,10 @@ npx electron-builder --config electron-builder.yml --linux rpm --x64 --publish n
 产物：
 
 - `dist_electron/aki-music-linux-<version>-x86_64.rpm`
+- `dist_electron/latest-linux.yml`：RPM 更新检查元数据（必须和 RPM 一起上传）
 - 安装：`sudo dnf install ./aki-music-linux-<version>-x86_64.rpm`
+
+> 本项目 Linux 正式支持产物为 **x86_64 RPM**。AppImage/deb/snap/arm 仍保留构建配置，但不在当前发布验收范围内。
 
 ## 2. Fedora 依赖
 
@@ -40,9 +43,10 @@ at-spi2-core libuuid libsecret
 ## 3. 平台差异
 
 - 桌面歌词壁纸层仅 Windows；Linux 包不携带 koffi 原生库，相关入口应保持不可用。
-- Linux 文件关联暂未注册（M6-C 当前针对 Windows）；双击音频仍需先做 Linux MIME/desktop 关联。
+- Linux 文件关联：`.desktop` 写入音频 MIME，`Exec` 使用 `%F`；代码同时兼容文件管理器/xdg-open 传来的 `file://` URI。
 - WSL/Ubuntu 构建出的 RPM 是通用 RPM，不依赖 Ubuntu 特有运行时；Electron 二进制自带 Chromium 依赖，但目标机仍需 GTK3 等系统库。
 - 未签名 RPM：`rpm -qip` 显示 `Signature: (none)`，Fedora 会提示未签名包，安装时需 `dnf --nogpgcheck` 或先导入自己的 RPM GPG key。
+- RPM 更新检查只读取 `latest-linux.yml`；只有 `latest.yml` 时 Linux 会 404 并静默跳过更新提示。
 
 ## 4. 验收
 
@@ -57,6 +61,9 @@ aki-music
 
 - 开始菜单「Aki Music」可启动；
 - 任务栏图标不重复（StartupWMClass）；
+- 文件管理器双击 mp3/flac：未运行时可启动并播放，已运行时转发到当前窗口；
+- `/usr/share/applications/aki-music.desktop` 包含 `MimeType=audio/...` 与 `Exec=... %F`；
 - 播放、歌词、搜索正常；
 - 本地文件打开、设置、缓存目录可写；
+- `latest-linux.yml` 与 RPM 同版本并已上传 Release；
 - 卸载：`sudo dnf remove aki-music`，用户数据目录保留。

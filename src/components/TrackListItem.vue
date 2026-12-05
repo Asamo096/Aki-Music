@@ -3,7 +3,13 @@
     class="track"
     :class="trackClass"
     :style="trackStyle"
-    :title="showUnavailableSongInGreyStyle ? track.reason : ''"
+    :title="
+      track.missing
+        ? $t('library.localMissing')
+        : showUnavailableSongInGreyStyle
+        ? track.reason
+        : ''
+    "
     @mouseover="hover = true"
     @mouseleave="hover = false"
   >
@@ -55,6 +61,9 @@
             ><ExplicitSymbol :size="15"
           /></span>
           <ArtistsInLine :artists="artists" />
+          <span v-if="track.missing" class="missing-label">{{
+            $t('library.localMissing')
+          }}</span>
         </div>
       </div>
       <div></div>
@@ -132,7 +141,7 @@ export default {
         this.track?.al?.picUrl ??
         this.track?.album?.picUrl ??
         'https://p2.music.126.net/UeTuwE7pvjBpypWLudqukA==/3132508627578625.jpg';
-      return image + '?param=224y224';
+      return image ? image + '?param=224y224' : '';
     },
     artists() {
       const { ar, artists } = this.track;
@@ -188,6 +197,7 @@ export default {
       if (this.isPlaying && this.highlightPlayingTrack)
         trackClass.push('playing');
       if (this.focus) trackClass.push('focus');
+      if (this.track?.missing) trackClass.push('missing');
       return trackClass;
     },
     isMenuOpened() {
@@ -407,6 +417,23 @@ button {
   &:hover {
     background: none;
   }
+}
+
+.track.missing {
+  opacity: 0.55;
+}
+
+.missing-label {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--color-secondary-bg);
+  color: var(--color-text);
+  font-size: 11px;
+  line-height: 17px;
+  opacity: 0.8;
+  vertical-align: middle;
 }
 
 .track.tracklist {

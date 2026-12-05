@@ -154,6 +154,22 @@
           >
             {{ $t('library.localRemoveFolder') }}
           </button>
+          <button
+            v-if="localFolderFilter"
+            class="tab-button"
+            :disabled="localScanning"
+            @click="renameLocalFolder"
+          >
+            {{ $t('library.localRenameFolder') }}
+          </button>
+          <button
+            v-if="localTracks.length"
+            class="tab-button"
+            :disabled="localScanning"
+            @click="cleanupMissingLocalTracks"
+          >
+            {{ $t('library.localScanClean') }}
+          </button>
           <input
             v-model="localQuery"
             class="local-music-search"
@@ -166,6 +182,7 @@
               v-for="folder in localFolders"
               :key="folder.path"
               :value="folder.path"
+              :title="folder.path"
             >
               {{ localFolderLabel(folder.path) }}
             </option>
@@ -190,13 +207,27 @@
           </span>
         </div>
         <div v-if="localScanning" class="local-music-scan">
-          {{
-            $t('library.localScanning', {
-              folder: localFolderLabel(localScanProgress?.folder),
-              scanned: localScanProgress?.scanned || 0,
-              total: localScanProgress?.total || 0,
-            })
-          }}
+          <span>
+            {{
+              localScanPaused
+                ? $t('library.localScanPaused')
+                : $t('library.localScanning', {
+                    folder: localFolderLabel(localScanProgress?.folder),
+                    scanned: localScanProgress?.scanned || 0,
+                    total: localScanProgress?.total || 0,
+                  })
+            }}
+          </span>
+          <button class="local-scan-control" @click="toggleLocalScanPause">
+            {{
+              localScanPaused
+                ? $t('library.localScanResume')
+                : $t('library.localScanPause')
+            }}
+          </button>
+          <button class="local-scan-control" @click="cancelLocalScan">
+            {{ $t('library.localScanCancel') }}
+          </button>
         </div>
         <div
           v-for="section in localSections"
@@ -205,7 +236,10 @@
         >
           <h3 v-if="section.title" class="local-music-section-title">
             {{ section.title }}
-            <span>{{ section.count }}</span>
+            <span v-if="section.visibleCount < section.count"
+              >{{ section.visibleCount }} / {{ section.count }}</span
+            >
+            <span v-else>{{ section.count }}</span>
           </h3>
           <TrackList
             :tracks="section.tracks"
@@ -216,6 +250,18 @@
             @remove-local-track="removeLocalTrack"
           />
         </div>
+        <button
+          v-if="localHasMore"
+          class="local-load-more"
+          @click="loadMoreLocalTracks"
+        >
+          {{
+            $t('library.localLoadMore', {
+              shown: Math.min(localRenderLimit, localFilteredTracks.length),
+              total: localFilteredTracks.length,
+            })
+          }}
+        </button>
         <div v-if="!localSections.length" class="local-music-empty">
           {{
             localTracks.length
@@ -332,6 +378,7 @@ import CoverRow from '@/components/CoverRow.vue';
 import SvgIcon from '@/components/SvgIcon.vue';
 import MvRow from '@/components/MvRow.vue';
 import { ipcRenderer as electronIpcRenderer } from '@/utils/electronBridge';
+import { isTrustworthyScan } from '@/electron/scanControl';
 import { readLocalLibrary } from '@/utils/localLibrary';
 import {
   addLocalFolder,
@@ -370,6 +417,11 @@ export default {
       localGroup: 'tracks',
       localScanning: false,
       localScanProgress: null,
+      localScanId: null,
+      localScanPaused: false,
+      localScanCancelRequested: false,
+      localFolderLabels: {},
+      localRenderLimit: 200,
     };
   },
   computed: {
@@ -442,36 +494,79 @@ export default {
         return haystack.includes(query);
       });
     },
+    localHasMore() {
+      return this.localFilteredTracks.length > this.localRenderLimit;
+    },
     localSections() {
-      const tracks = this.localFilteredTracks;
+      const all = this.localFilteredTracks;
+      const visible = all.slice(0, this.localRenderLimit);
       if (this.localGroup === 'tracks') {
-        return tracks.length
-          ? [{ key: 'all', title: '', count: tracks.length, tracks }]
+        return visible.length
+          ? [
+              {
+                key: 'all',
+                title: '',
+                count: all.length,
+                visibleCount: visible.length,
+                tracks: visible,
+              },
+            ]
           : [];
       }
-      const groups = new Map();
-      for (const track of tracks) {
-        let title = '';
+
+      const groupOf = track => {
         if (this.localGroup === 'albums') {
-          title = track.al?.name || this.$t('library.localUnknownAlbum');
-        } else if (this.localGroup === 'artists') {
-          title = track.ar?.[0]?.name || this.$t('library.localUnknownArtist');
-        } else {
-          title = track.folder
-            ? this.localFolderLabel(track.folder)
-            : this.$t('library.localLooseFiles');
+          const title = track.al?.name || this.$t('library.localUnknownAlbum');
+          return { key: `album:${title}`, title };
         }
-        if (!groups.has(title)) groups.set(title, []);
-        groups.get(title).push(track);
+        if (this.localGroup === 'artists') {
+          const title =
+            track.ar?.[0]?.name || this.$t('library.localUnknownArtist');
+          return { key: `artist:${title}`, title };
+        }
+        const folder = track.folder || '';
+        return {
+          // 用完整路径做 key：两个同名目录不会被合并成一个分组
+          key: `folder:${folder}`,
+          title: folder
+            ? this.localFolderLabel(folder)
+            : this.$t('library.localLooseFiles'),
+        };
+      };
+
+      const totals = new Map();
+      for (const track of all) {
+        const { key } = groupOf(track);
+        totals.set(key, (totals.get(key) || 0) + 1);
       }
+
+      const groups = new Map();
+      for (const track of visible) {
+        const { key, title } = groupOf(track);
+        if (!groups.has(key)) groups.set(key, { title, tracks: [] });
+        groups.get(key).tracks.push(track);
+      }
+
       return [...groups.entries()]
-        .sort((a, b) => a[0].localeCompare(b[0]))
-        .map(([title, list]) => ({
-          key: `${this.localGroup}:${title}`,
-          title,
-          count: list.length,
-          tracks: list,
+        .sort((a, b) => a[1].title.localeCompare(b[1].title))
+        .map(([key, group]) => ({
+          key: `${this.localGroup}:${key}`,
+          title: group.title,
+          count: totals.get(key) || group.tracks.length,
+          visibleCount: group.tracks.length,
+          tracks: group.tracks,
         }));
+    },
+  },
+  watch: {
+    localQuery() {
+      this.localRenderLimit = 200;
+    },
+    localFolderFilter() {
+      this.localRenderLimit = 200;
+    },
+    localGroup() {
+      this.localRenderLimit = 200;
     },
   },
   created() {
@@ -480,8 +575,16 @@ export default {
     }, 1000);
     this.loadData();
     this.loadLocalLibrary();
+    this.loadLocalConfig();
     if (electronIpcRenderer) {
       electronIpcRenderer.on('local:scan-progress', (_event, progress) => {
+        if (
+          progress?.scanId &&
+          this.localScanId &&
+          progress.scanId !== this.localScanId
+        ) {
+          return;
+        }
         this.localScanProgress = progress;
       });
     }
@@ -580,8 +683,35 @@ export default {
     },
     localFolderLabel(folder) {
       if (!folder) return this.$t('library.localLooseFiles');
+      const alias = this.localFolderLabels?.[folder];
+      if (alias) return alias;
       const index = Math.max(folder.lastIndexOf('\\'), folder.lastIndexOf('/'));
       return String(folder).slice(index + 1) || folder;
+    },
+    async loadLocalConfig() {
+      if (!electronIpcRenderer) return;
+      try {
+        const config = await electronIpcRenderer.invoke(
+          'local:get-library-config'
+        );
+        this.localFolderLabels = config?.folderLabels || {};
+      } catch (error) {
+        console.debug('[library] load local config failed', error);
+      }
+    },
+    async purgeLocalCovers(tracks) {
+      if (!electronIpcRenderer) return;
+      const coverPaths = [
+        ...new Set(
+          (tracks || []).map(track => track.coverPath).filter(Boolean)
+        ),
+      ];
+      if (!coverPaths.length) return;
+      try {
+        await electronIpcRenderer.invoke('local:delete-covers', coverPaths);
+      } catch (error) {
+        console.debug('[library] delete local covers failed', error);
+      }
     },
     async hydrateLocalTracks(tracks) {
       if (!electronIpcRenderer) return tracks;
@@ -633,16 +763,30 @@ export default {
           'local:choose-folders'
         );
         if (!folders?.length) return;
+        let unsafe = false;
+        let failed = false;
         for (const folder of folders) {
           await addLocalFolder(folder);
-          await this.scanLocalFolder(folder);
+          const result = await this.scanLocalFolder(folder);
+          if (result.cancelled) break;
+          if (result.untrusted) unsafe = true;
+          if (result.error) failed = true;
         }
         await this.loadLocalLibrary();
+        if (unsafe) this.showToast(this.$t('library.localScanUnsafe'));
+        else if (failed) this.showToast(this.$t('library.localScanFailed'));
       } catch (error) {
         this.showToast(this.$t('library.localAddFolderFailed'));
       }
     },
     async scanLocalFolder(folder) {
+      if (!electronIpcRenderer) return { ok: false };
+      const scanId = `scan-${Date.now()}-${Math.random()
+        .toString(36)
+        .slice(2)}`;
+      this.localScanId = scanId;
+      this.localScanPaused = false;
+      this.localScanCancelRequested = false;
       this.localScanning = true;
       this.localScanProgress = { folder, scanned: 0, total: 0 };
       try {
@@ -651,14 +795,71 @@ export default {
         for (const track of existing) {
           if (track.folder === folder) known[track.localPath] = track;
         }
-        const tracks = await electronIpcRenderer.invoke(
+        const result = await electronIpcRenderer.invoke(
           'local:scan-folders',
           [folder],
-          known
+          known,
+          scanId
         );
-        await replaceLocalTracksForFolder(folder, tracks || []);
+        if (this.localScanCancelRequested || result?.cancelled) {
+          return { ok: false, cancelled: true };
+        }
+        if (!isTrustworthyScan(result)) {
+          // 根目录失效、5000 截断、子目录读失败都会让结果不完整；
+          // 此时绝不能整文件夹替换，否则会把旧曲目误删。
+          console.warn('[library] untrusted scan result', {
+            folder,
+            truncated: result?.truncated,
+            invalidRoots: result?.invalidRoots,
+            readErrors: result?.readErrors,
+          });
+          return { ok: false, untrusted: true };
+        }
+        // 旧版本把 realpath 写进 track.folder；清理同一真实目录下的
+        // 遗留记录，避免升级后出现两份路径不同的曲目。
+        for (const root of result.roots || []) {
+          if (root.real && root.real !== folder) {
+            await replaceLocalTracksForFolder(root.real, []);
+          }
+        }
+        await replaceLocalTracksForFolder(folder, result.tracks || []);
+        return { ok: true };
+      } catch (error) {
+        console.debug('[library] scan local folder failed', folder, error);
+        return { ok: false, error };
       } finally {
         this.localScanning = false;
+        this.localScanId = null;
+        this.localScanPaused = false;
+        this.localScanProgress = null;
+        this.localScanCancelRequested = false;
+      }
+    },
+    async cancelLocalScan() {
+      if (!this.localScanning || !this.localScanId) return;
+      this.localScanCancelRequested = true;
+      this.localScanPaused = false;
+      try {
+        await electronIpcRenderer.invoke('local:scan-control', {
+          scanId: this.localScanId,
+          action: 'cancel',
+        });
+        this.showToast(this.$t('library.localScanCanceled'));
+      } catch (error) {
+        console.debug('[library] cancel local scan failed', error);
+      }
+    },
+    async toggleLocalScanPause() {
+      if (!this.localScanning || !this.localScanId) return;
+      const action = this.localScanPaused ? 'resume' : 'pause';
+      try {
+        const result = await electronIpcRenderer.invoke('local:scan-control', {
+          scanId: this.localScanId,
+          action,
+        });
+        if (result?.ok) this.localScanPaused = action === 'pause';
+      } catch (error) {
+        console.debug('[library] pause local scan failed', error);
       }
     },
     async removeCurrentLocalFolder() {
@@ -669,22 +870,108 @@ export default {
       ) {
         return;
       }
+      const tracks = await getLocalTracks();
+      await this.purgeLocalCovers(
+        tracks.filter(track => track.folder === folder)
+      );
       await removeLocalFolder(folder);
       this.localFolderFilter = '';
       await this.loadLocalLibrary();
       this.showToast(this.$t('library.localFolderRemoved'));
     },
+    async renameLocalFolder() {
+      const folder = this.localFolderFilter;
+      if (!folder || !electronIpcRenderer) return;
+      const next = prompt(
+        this.$t('library.localRenameFolderPrompt'),
+        this.localFolderLabel(folder)
+      );
+      if (next === null) return;
+      try {
+        const config = await electronIpcRenderer.invoke(
+          'local:set-folder-label',
+          folder,
+          next
+        );
+        this.localFolderLabels = config?.folderLabels || {};
+        this.showToast(
+          next.trim()
+            ? this.$t('library.localFolderRenamed')
+            : this.$t('library.localFolderRenamedReset')
+        );
+      } catch (error) {
+        console.debug('[library] rename local folder failed', error);
+        this.showToast(this.$t('library.localAddFolderFailed'));
+      }
+    },
     async rescanLocalFolders() {
       if (!electronIpcRenderer || this.localScanning) return;
+      let unsafe = false;
+      let cancelled = false;
+      let failed = false;
       try {
         for (const folder of this.localFolders) {
-          await this.scanLocalFolder(folder.path);
+          const result = await this.scanLocalFolder(folder.path);
+          if (result.cancelled) {
+            cancelled = true;
+            break;
+          }
+          if (result.untrusted) unsafe = true;
+          if (result.error) failed = true;
         }
         await this.loadLocalLibrary();
-        this.showToast(this.$t('library.localScanDone'));
+        if (cancelled) return;
+        this.showToast(
+          unsafe
+            ? this.$t('library.localScanUnsafe')
+            : failed
+            ? this.$t('library.localScanFailed')
+            : this.$t('library.localScanDone')
+        );
       } catch (error) {
         this.showToast(this.$t('library.localScanFailed'));
       }
+    },
+    loadMoreLocalTracks() {
+      this.localRenderLimit += 200;
+    },
+    async cleanupMissingLocalTracks() {
+      if (!electronIpcRenderer || this.localScanning) return;
+      const tracks = await getLocalTracks();
+      if (!tracks.length) {
+        this.showToast(this.$t('library.localScanNoMissing'));
+        return;
+      }
+      let missing = [];
+      try {
+        missing = await electronIpcRenderer.invoke(
+          'local:check-paths',
+          tracks.map(track => track.localPath)
+        );
+      } catch (error) {
+        console.debug('[library] check local paths failed', error);
+        return;
+      }
+      if (!missing?.length) {
+        this.showToast(this.$t('library.localScanNoMissing'));
+        return;
+      }
+      if (
+        !confirm(
+          this.$t('library.localScanCleanConfirm', { count: missing.length })
+        )
+      ) {
+        return;
+      }
+      const missingSet = new Set(missing);
+      await this.purgeLocalCovers(
+        tracks.filter(track => missingSet.has(track.localPath))
+      );
+      await removeLocalTracksByPaths(missing);
+      await this.loadLocalLibrary();
+      this.showToast(
+        this.$t('library.localScanCleanDone', { count: missing.length })
+      );
     },
     async openLocalFiles() {
       if (!electronIpcRenderer) return;
@@ -700,6 +987,7 @@ export default {
     },
     async removeLocalTrack(track) {
       if (!track?.localPath) return;
+      await this.purgeLocalCovers([track]);
       await removeLocalTracksByPaths([track.localPath]);
       await this.loadLocalLibrary();
       this.showToast(this.$t('library.localRemoved'));
@@ -726,6 +1014,10 @@ export default {
           .filter(token => token.missing)
           .map(token => token.localPath);
         if (missing.length) {
+          const missingSet = new Set(missing);
+          await this.purgeLocalCovers(
+            tracks.filter(track => missingSet.has(track.localPath))
+          );
           await removeLocalTracksByPaths(missing);
         }
         const fresh = tracks
@@ -1023,10 +1315,37 @@ button.playHistory-button--selected {
 }
 
 .local-music-scan {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin: 8px 0 14px;
   font-size: 13px;
   color: var(--color-primary);
   opacity: 0.8;
+}
+
+.local-scan-control {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--color-secondary-bg);
+  color: var(--color-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.local-load-more {
+  display: block;
+  margin: 18px auto 0;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: var(--color-secondary-bg);
+  color: var(--color-text);
+  font-size: 13px;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--color-primary-bg);
+  }
 }
 
 .local-music-section {

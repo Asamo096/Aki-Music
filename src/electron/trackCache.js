@@ -35,14 +35,37 @@ const installerCacheDir = () => {
   }
 };
 
+const canWriteDir = dir => {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const probe = path.join(dir, `.aki-write-test-${process.pid}`);
+    fs.writeFileSync(probe, '');
+    fs.unlinkSync(probe);
+    return true;
+  } catch (error) {
+    return false;
+  }
+};
+
 const resolveCacheDir = () => {
   if (cacheDir) return cacheDir;
+  const fallback = path.join(app.getPath('userData'), DEFAULT_DIR_NAME);
   const stored = storeRef?.get('trackCacheDir');
-  const chosen =
-    stored ||
-    installerCacheDir() ||
-    path.join(app.getPath('userData'), DEFAULT_DIR_NAME);
-  cacheDir = path.resolve(chosen);
+  const installerDir = installerCacheDir();
+  // perMachine 安装时 cache-dir.txt 可能指向安装者的 AppData；标准用户
+  // 没有写权限。不可写就退回当前用户自己的 userData，避免缓存静默失败。
+  const chosen = stored || installerDir;
+  if (chosen && canWriteDir(chosen)) {
+    cacheDir = path.resolve(chosen);
+  } else {
+    if (chosen) {
+      console.debug(
+        '[trackCache] configured dir is not writable, fallback to',
+        fallback
+      );
+    }
+    cacheDir = path.resolve(fallback);
+  }
   return cacheDir;
 };
 

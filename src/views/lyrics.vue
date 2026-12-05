@@ -9,7 +9,7 @@
       :data-theme="theme"
     >
       <div
-        v-if="settings.lyricsBackground === 'fluid'"
+        v-if="showLyrics && settings.lyricsBackground === 'fluid'"
         class="fluid-background-layer"
       >
         <LyricsBackgroundFluid
@@ -19,6 +19,7 @@
       </div>
       <div
         v-if="
+          showLyrics &&
           (settings.lyricsBackground === 'blur') |
             (settings.lyricsBackground === 'dynamic')
         "
@@ -37,13 +38,13 @@
         />
       </div>
       <div
-        v-if="settings.lyricsBackground === true"
+        v-if="showLyrics && settings.lyricsBackground === true"
         class="gradient-background"
         :style="{ background }"
       ></div>
 
       <!-- 节拍脉冲：与背景风格无关，背景关闭时也能看到 -->
-      <LyricsAudioPulse :color="coverAccent" />
+      <LyricsAudioPulse v-if="showLyrics" :color="coverAccent" />
 
       <!-- Fume 模式（V2）：Canvas 2D 竖向歌词流，替换 DOM 歌词区 -->
       <GlyphVisualizer
@@ -433,6 +434,10 @@ import {
   CHANNELS,
   normalizeDesktopLyricsSettings,
 } from '@/shared/lyricsSnapshot';
+
+// 封面取色会增加一次图片解码；同一封面在小尺寸/大尺寸之间切歌时不必重复算。
+const coverColorCache = new Map();
+const COVER_COLOR_CACHE_LIMIT = 60;
 import { createLyricPlayhead } from '@/lyrics/timing/playhead';
 import ButtonIcon from '@/components/ButtonIcon.vue';
 import * as Vibrant from 'node-vibrant/dist/vibrant.worker.min.js';
@@ -994,7 +999,17 @@ export default {
     },
     getCoverColor() {
       if (this.settings.lyricsBackground !== true) return;
-      const cover = this.currentTrack.al?.picUrl + '?param=256y256';
+      const base = this.currentTrack.al?.picUrl;
+      if (!base) return;
+      const cached = coverColorCache.get(base);
+      if (cached) {
+        this.background = cached;
+        // Map 插入顺序即 LRU 顺序
+        coverColorCache.delete(base);
+        coverColorCache.set(base, cached);
+        return;
+      }
+      const cover = base + '?param=256y256';
       Vibrant.from(cover, { colorCount: 1 })
         .getPalette()
         .then(palette => {
@@ -1004,7 +1019,12 @@ export default {
           const originColor = Color.rgb(swatch._rgb);
           const color = originColor.darken(0.1).rgb().string();
           const color2 = originColor.lighten(0.28).rotate(-30).rgb().string();
-          this.background = `linear-gradient(to top left, ${color}, ${color2})`;
+          const gradient = `linear-gradient(to top left, ${color}, ${color2})`;
+          this.background = gradient;
+          coverColorCache.set(base, gradient);
+          while (coverColorCache.size > COVER_COLOR_CACHE_LIMIT) {
+            coverColorCache.delete(coverColorCache.keys().next().value);
+          }
         })
         .catch(() => {
           // 取色失败保留默认背景即可

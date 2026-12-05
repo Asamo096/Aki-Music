@@ -19,7 +19,7 @@ import requestScheduler, { isAbortError } from '@/net/requestScheduler';
 import { isCreateMpris, isCreateTray } from '@/utils/platform';
 import { handleRequestError } from '@/utils/requestErrors';
 import { PRODUCT_NAME } from '@/config/app';
-import { Howl, Howler } from 'howler';
+import { Howl } from 'howler';
 import shuffle from 'lodash/shuffle';
 import { decode as base642Buffer } from '@/utils/base64';
 import { ipcRenderer as electronIpcRenderer } from '@/utils/electronBridge';
@@ -50,6 +50,7 @@ const excludeSaveKeys = [
   // Map / AbortController 不能 JSON 序列化；本地曲目 token 也不能跨进程重启复用
   '_localTracks',
   '_prefetchAbort',
+  '_howlStats',
 ];
 
 function setTitle(track) {
@@ -115,6 +116,8 @@ export default class {
 
     // howler (https://github.com/goldfire/howler.js)
     this._howler = null;
+    /** 诊断计数：验证 50 次切歌时 Howl/Blob 是否成对创建与释放 */
+    this._howlStats = { howlsCreated: 0, howlsUnloaded: 0 };
     Object.defineProperty(this, '_howler', {
       enumerable: false,
     });
@@ -412,10 +415,36 @@ export default class {
       });
     }
   }
+  _revokeBlobRecordsExcept(keepSource) {
+    const keep = this.createdBlobRecords.includes(keepSource)
+      ? keepSource
+      : null;
+    for (const url of this.createdBlobRecords) {
+      if (url !== keep) URL.revokeObjectURL(url);
+    }
+    this.createdBlobRecords = keep ? [keep] : [];
+  }
   _playAudioSource(source, autoplay = true) {
     // 断开上一首的频谱连接（AudioContext 复用，不重建）
     audioBus.detach();
-    Howler.unload();
+    // 远程/本地源不会走 _getAudioSourceBlobURL，若不在这里主动撤销，
+    // 上一首缓存音频的 Blob URL 会一直存活到下一次缓存曲目。
+    this._revokeBlobRecordsExcept(source);
+
+    // 只卸载当前 Howl，不调用 Howler.unload()：后者会关闭全局
+    // AudioContext，连续切歌时造成关闭/重建抖动和额外内存。
+    const previousHowl = this._howler;
+    this._howler = null;
+    if (previousHowl) {
+      try {
+        previousHowl.stop();
+        previousHowl.unload();
+        this._howlStats.howlsUnloaded += 1;
+      } catch (error) {
+        console.debug('[Player] unload previous howl failed', error);
+      }
+    }
+
     this._howler = new Howl({
       src: [source],
       html5: true,
@@ -429,6 +458,7 @@ export default class {
         this._nextTrackCallback();
       },
     });
+    this._howlStats.howlsCreated += 1;
     // 让视觉层能拿到本首的音频信号（同源 blob 接 analyser，远程用 captureStream）
     audioBus.attach(this._howler);
     this._howler.on('loaderror', (_, errCode) => {
@@ -487,6 +517,18 @@ export default class {
       if (!t) return null;
       return this._getAudioSourceBlobURL(t.source);
     });
+  }
+  /** 诊断用：只查元数据，不读音频 Blob */
+  async getCachedTrackIDs(ids = []) {
+    const result = [];
+    for (const id of [...new Set(ids)]) {
+      try {
+        if (await hasCachedTrackSource(String(id))) result.push(id);
+      } catch (error) {
+        // 单条元数据异常不影响其余候选
+      }
+    }
+    return result;
   }
   _getAudioSourceFromNetease(track, options = {}) {
     if (isAccountLoggedIn()) {

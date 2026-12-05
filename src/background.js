@@ -22,6 +22,7 @@ import { startNeteaseMusicApi } from './electron/services';
 import { initIpcMain } from './electron/ipcMain.js';
 import { initTrackCache } from './electron/trackCache';
 import { initLocalMusic, isAudioPath } from './electron/localMusic';
+import { normalizeArgvPaths } from './electron/localPaths';
 import { createMenu } from './electron/menu';
 import { createTray } from '@/electron/tray';
 import { createTouchBar } from './electron/touchBar';
@@ -147,6 +148,19 @@ class Background {
       this.pendingLocalPaths = [];
       return paths;
     });
+
+    // 只读诊断：内存验收脚本据此按 GPU/renderer/audio 进程采样
+    ipcMain.handle('diagnostics:process-metrics', () =>
+      app.getAppMetrics().map(metric => ({
+        pid: metric.pid,
+        type: metric.type,
+        name: metric.name || '',
+        workingSetMB:
+          Math.round(((metric.memory?.workingSetSize || 0) / 1024) * 10) / 10,
+        privateMB:
+          Math.round(((metric.memory?.privateBytes || 0) / 1024) * 10) / 10,
+      }))
+    );
 
     // create Express app
     this.createExpressApp();
@@ -537,10 +551,8 @@ class Background {
   }
 
   audioPathsFromArgv(argv = [], workingDirectory = process.cwd()) {
-    return [...new Set(argv)]
-      .filter(arg => typeof arg === 'string' && !arg.startsWith('-'))
-      .map(arg => path.resolve(workingDirectory, arg))
-      .filter(isAudioPath);
+    // Linux 文件管理器/ xdg-open 可能传 file:// URI，统一归一化后再过滤
+    return normalizeArgvPaths(argv, workingDirectory).filter(isAudioPath);
   }
   openLocalPaths(paths) {
     const valid = [...new Set(paths || [])].filter(isAudioPath);

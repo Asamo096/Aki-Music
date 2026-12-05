@@ -77,6 +77,12 @@ const INVOKE_CHANNELS = [
   'local:tokenize-paths',
   'local:choose-folders',
   'local:scan-folders',
+  'local:scan-control',
+  'local:check-paths',
+  'local:delete-covers',
+  'local:get-library-config',
+  'local:set-folder-label',
+  'diagnostics:process-metrics',
   'local:get-lyrics',
   'local:claim-pending',
 ];

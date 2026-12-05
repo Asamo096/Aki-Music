@@ -198,6 +198,9 @@ export default class FumeRenderer {
 
   private dpr = 1;
 
+  /** 隐藏期间禁止 ResizeObserver/窗口 resize 重新分配后备存储 */
+  private suspended = false;
+
   private focusAmount = 0;
 
   private layouts = new Map<number, FumeLineLayout>();
@@ -255,10 +258,17 @@ export default class FumeRenderer {
     }
   }
 
+  private dprLimit(): number {
+    if (this.options.quality === 'high') return 2;
+    if (this.options.quality === 'low') return 1.25;
+    return 1.5;
+  }
+
   resize(cssWidth: number, cssHeight: number): void {
+    if (this.suspended) return;
     const width = Math.max(1, Math.round(cssWidth));
     const height = Math.max(1, Math.round(cssHeight));
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, this.dprLimit());
     if (width === this.width && height === this.height && dpr === this.dpr) {
       return;
     }
@@ -270,6 +280,27 @@ export default class FumeRenderer {
     // 不写 inline width/height：CSS 的 100% 让 canvas 跟随父容器，
     // 否则窗口放大后 canvas 仍停在旧像素尺寸，遮罩层边缘会露出来。
     this.invalidateLayouts();
+  }
+
+  /** 歌词页隐藏/模式停用后释放全屏后备存储，避免 GPU 纹理长期驻留 */
+  releaseBackingStore(): void {
+    if (!this.canvas) return;
+    this.suspended = true;
+    this.canvas.width = 0;
+    this.canvas.height = 0;
+    this.width = 0;
+    this.height = 0;
+    this.dpr = 0;
+    this.particles = [];
+    this.layouts.clear();
+    this.overviewLayout = null;
+  }
+
+  restoreBackingStore(): void {
+    const canvas = this.canvas;
+    if (!canvas) return;
+    this.suspended = false;
+    this.resize(canvas.clientWidth || 1, canvas.clientHeight || 1);
   }
 
   draw({ now, dt, level, reduceMotion, playing }: FumeDrawOptions): void {

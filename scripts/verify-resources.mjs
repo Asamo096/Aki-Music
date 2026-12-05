@@ -99,6 +99,43 @@ const processWorkingSetMB = () => {
   }
 };
 
+const processMetrics = async page => {
+  try {
+    return await evaluate(
+      page,
+      `window.aki?.ipcRenderer?.invoke('diagnostics:process-metrics')`
+    );
+  } catch (error) {
+    return null;
+  }
+};
+
+const summarizeMetrics = metrics => {
+  if (!Array.isArray(metrics)) return null;
+  const summary = { totalPrivateMB: 0, byType: {} };
+  for (const metric of metrics) {
+    const type = metric.type || 'unknown';
+    if (!summary.byType[type]) {
+      summary.byType[type] = {
+        count: 0,
+        privateMB: 0,
+        workingSetMB: 0,
+      };
+    }
+    const group = summary.byType[type];
+    group.count += 1;
+    group.privateMB += metric.privateMB || 0;
+    group.workingSetMB += metric.workingSetMB || 0;
+    summary.totalPrivateMB += metric.privateMB || 0;
+  }
+  summary.totalPrivateMB = Math.round(summary.totalPrivateMB);
+  for (const group of Object.values(summary.byType)) {
+    group.privateMB = Math.round(group.privateMB);
+    group.workingSetMB = Math.round(group.workingSetMB);
+  }
+  return summary;
+};
+
 const main = async () => {
   const targets = await listTargets();
   const target = targets.find(
@@ -124,9 +161,22 @@ const main = async () => {
     })()`
   );
 
+  // 先打开歌词页并停在一个稳定模式，让首次挂载的背景/Canvas 成本
+  // 计入基线；后续测的是循环切换是否继续增长，而不是一次性初始化。
+  await evaluate(
+    page,
+    `(async () => {
+      const store = document.querySelector('#app').__vue__.$store;
+      if (!store.state.showLyrics) store.commit('toggleLyrics');
+      store.commit('updateSettings', { key: 'visualMode', value: 'off' });
+      await new Promise(r => setTimeout(r, 900));
+      return true;
+    })()`
+  );
   await collectGarbage(page);
   const baselineHeap = await heapMB(page);
   const baselineWs = processWorkingSetMB();
+  const baselineMetrics = summarizeMetrics(await processMetrics(page));
 
   /* ── 视觉模式 50 次切换 ── */
   const canvasResult = await evaluate(
@@ -149,6 +199,15 @@ const main = async () => {
       }
       store.commit('updateSettings', { key: 'visualMode', value: 'off' });
       await new Promise(r => setTimeout(r, 600));
+      const wasShowing = store.state.showLyrics;
+      if (wasShowing) {
+        store.commit('toggleLyrics');
+        await new Promise(r => setTimeout(r, 400));
+      }
+      const canvasReleaseOk = [...document.querySelectorAll('canvas')].every(
+        canvas => canvas.width === 0 && canvas.height === 0
+      );
+      if (wasShowing) store.commit('toggleLyrics');
       return {
         cycles: ${CANVAS_CYCLES},
         maxCanvases,
@@ -156,6 +215,7 @@ const main = async () => {
         canvasesVisible: [...document.querySelectorAll('canvas')].filter(
           canvas => getComputedStyle(canvas).opacity !== '0'
         ).length,
+        canvasReleaseOk,
         glyphHandleLeft: Boolean(window.__akiGlyph),
         fumeHandleLeft: Boolean(window.__akiFume),
         runtime: window.__akiVisualRuntime?.getState() || null
@@ -165,6 +225,7 @@ const main = async () => {
   await collectGarbage(page);
   const canvasHeap = await heapMB(page);
   const canvasWs = processWorkingSetMB();
+  const canvasMetrics = summarizeMetrics(await processMetrics(page));
 
   /* ── 音频源 50 次切换 ── */
   const audioResult = await evaluate(
@@ -172,7 +233,10 @@ const main = async () => {
     `(async () => {
       const store = document.querySelector('#app').__vue__.$store;
       const player = store.state.player;
-      if (!store.state.showLyrics) store.commit('toggleLyrics');
+      // 切歌场景按普通播放（歌词页关闭）测量，避免把歌词页 512 封面
+      // 的图片缓存算成音频泄漏；需要测歌词页时单独设置 showLyrics。
+      if (store.state.showLyrics) store.commit('toggleLyrics');
+      await new Promise(r => setTimeout(r, 300));
 
       const created = new Set();
       const revoked = new Set();
@@ -188,29 +252,37 @@ const main = async () => {
         return realRevoke(url);
       };
 
-      // 只挑缓存中已有的曲目，避免把网络耗时混进回收结论
-      const candidates = [...new Set(player.list)].slice(0, 24);
-      const cached = [];
-      for (const id of candidates) {
-        try {
-          const source = await player._getAudioSourceFromCache(String(id));
-          if (source) cached.push(id);
-        } catch (error) {
-          // 缓存读失败不影响后续候选
-        }
-        if (cached.length >= 3) break;
-      }
-      const ids = cached.length >= 2 ? cached.slice(0, 3) : candidates.slice(0, 3);
+      // 只挑缓存中已有的曲目，避免把网络耗时混进回收结论。
+      // 优先用元数据查询（不读音频 Blob），尽量覆盖 50 首不同曲目。
+      const candidates = [...new Set(player.list)].slice(0, 200);
+      const cached = await player.getCachedTrackIDs(candidates);
+      const ids =
+        cached.length >= 2
+          ? cached.slice(0, Math.min(50, cached.length))
+          : candidates.slice(0, 3);
       if (!ids.length) {
         return { error: '没有可切换的曲目', created: created.size };
       }
 
       let failures = 0;
+      const samples = [];
       for (let i = 0; i < ${AUDIO_CYCLES}; i++) {
         try {
           await player._replaceCurrentTrack(ids[i % ids.length], false);
         } catch (error) {
           failures += 1;
+        }
+        if (i % 10 === 0 || i === ${AUDIO_CYCLES} - 1) {
+          try {
+            samples.push({
+              cycle: i + 1,
+              metrics: await window.aki?.ipcRenderer?.invoke(
+                'diagnostics:process-metrics'
+              )
+            });
+          } catch (error) {
+            // 诊断 IPC 失败不影响切歌计数
+          }
         }
       }
       await new Promise(r => setTimeout(r, 600));
@@ -218,18 +290,22 @@ const main = async () => {
       return {
         cycles: ${AUDIO_CYCLES},
         cachedIds: ids,
+        uniqueIds: ids.length,
         failures,
         created: created.size,
         revoked: revoked.size,
         liveBlobUrls: live.length,
         records: player.createdBlobRecords.length,
-        howlPresent: Boolean(player._howler)
+        howlPresent: Boolean(player._howler),
+        howlStats: player._howlStats,
+        samples
       };
     })()`
   );
   await collectGarbage(page);
   const audioHeap = await heapMB(page);
   const audioWs = processWorkingSetMB();
+  const audioMetrics = summarizeMetrics(await processMetrics(page));
 
   /* ── 恢复现场 ── */
   await evaluate(
@@ -260,20 +336,36 @@ const main = async () => {
   page.close();
 
   const report = {
-    baseline: { jsHeapMB: baselineHeap, processWorkingSetMB: baselineWs },
+    baseline: {
+      jsHeapMB: baselineHeap,
+      processWorkingSetMB: baselineWs,
+      processMetrics: baselineMetrics,
+    },
     canvas: {
       ...canvasResult,
       jsHeapMB: canvasHeap,
       processWorkingSetMB: canvasWs,
+      processMetrics: canvasMetrics,
       processGrowthMB:
         canvasWs == null || baselineWs == null ? null : canvasWs - baselineWs,
+      privateGrowthMB:
+        canvasMetrics?.totalPrivateMB == null ||
+        baselineMetrics?.totalPrivateMB == null
+          ? null
+          : canvasMetrics.totalPrivateMB - baselineMetrics.totalPrivateMB,
     },
     audio: {
       ...audioResult,
       jsHeapMB: audioHeap,
       processWorkingSetMB: audioWs,
+      processMetrics: audioMetrics,
       processGrowthMB:
         audioWs == null || canvasWs == null ? null : audioWs - canvasWs,
+      privateGrowthMB:
+        audioMetrics?.totalPrivateMB == null ||
+        canvasMetrics?.totalPrivateMB == null
+          ? null
+          : audioMetrics.totalPrivateMB - canvasMetrics.totalPrivateMB,
     },
     checks: {
       // V3-GPU：画布会被复用（v-show 保留上下文），检查的是
@@ -282,7 +374,8 @@ const main = async () => {
         canvasResult.maxCanvases <= 2 &&
         canvasResult.canvasesVisible === 0 &&
         canvasResult.canvasesLeft <= 2,
-      blobUrlsRecycled: (audioResult.liveBlobUrls ?? 99) <= 2,
+      canvasReleaseOk: canvasResult.canvasReleaseOk !== false,
+      blobUrlsRecycled: (audioResult.records ?? 99) <= 2,
       canvasHeapStable:
         canvasHeap == null ||
         baselineHeap == null ||

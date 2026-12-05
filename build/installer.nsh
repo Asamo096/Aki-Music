@@ -74,3 +74,23 @@ FunctionEnd
 !macroend
 
 !endif
+
+; APP_UNASSOCIATE 只删除 OpenWithProgids 和 ProgID，不会清理
+; Software\Classes\.ext 的默认值；卸载后系统会留下指向已删除 ProgID 的
+; 默认关联。这里只删除确实由本应用写入的默认值，不碰用户后来改成的其他程序。
+!macro AkiRemoveExtDefault EXT
+  ReadRegStr $0 SHELL_CONTEXT "Software\Classes\.${EXT}" ""
+  StrCmp $0 "Aki Music Audio" 0 +2
+    DeleteRegValue SHELL_CONTEXT "Software\Classes\.${EXT}" ""
+!macroend
+
+!macro customUnInstall
+  SetShellVarContext all
+  !insertmacro AkiRemoveExtDefault "mp3"
+  !insertmacro AkiRemoveExtDefault "flac"
+  !insertmacro AkiRemoveExtDefault "m4a"
+  !insertmacro AkiRemoveExtDefault "wav"
+  !insertmacro AkiRemoveExtDefault "ogg"
+  !insertmacro AkiRemoveExtDefault "opus"
+  !insertmacro AkiRemoveExtDefault "aac"
+!macroend
